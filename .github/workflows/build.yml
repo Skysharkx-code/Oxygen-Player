@@ -10,6 +10,8 @@ on:
 jobs:
   build-rpm:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     container:
       image: fedora:41
 
@@ -37,5 +39,12 @@ jobs:
       - name: Upload RPM artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oxygen-player-rpm-v1.0.0
+          name: oxygen-player-rpm-${{ github.ref_name }}
           path: oxygen-player/build/compose/binaries/main/rpm/*.rpm
+
+      - name: Publish RPM to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: oxygen-player/build/compose/binaries/main/rpm/*.rpm
+          generate_release_notes: true
