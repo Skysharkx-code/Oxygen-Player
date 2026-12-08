@@ -53,13 +53,15 @@ fun MiniPlayer(controller: PlaybackController, onOpen: () -> Unit = {}) {
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        track.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f)
-                    )
+                    if (track.artist.isNotBlank()) {
+                        Text(
+                            track.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                    }
                 }
                 IconButton(onClick = { controller.toggleShuffle() }) {
                     Icon(

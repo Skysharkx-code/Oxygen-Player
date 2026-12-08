@@ -294,13 +294,15 @@ fun PlaylistsScreen(
                                     CoverImage(track.coverPath, size = 44.dp)
                                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                         Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            track.artist,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(alpha = 0.7f)
-                                        )
+                                        if (track.artist.isNotBlank()) {
+                                            Text(
+                                                track.artist,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.7f)
+                                            )
+                                        }
                                     }
                                     Text(
                                         formatTime(track.durationMs),

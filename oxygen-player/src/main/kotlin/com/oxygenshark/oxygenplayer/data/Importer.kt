@@ -85,7 +85,7 @@ object Importer {
     /** Читает теги и обложку. Если тегов нет, название берётся из имени файла. */
     private fun readMeta(file: File): Track {
         var title = file.nameWithoutExtension
-        var artist = "Неизвестный исполнитель"
+        var artist = ""
         var album = "Без альбома"
         var duration = 0L
         var cover: String? = null

@@ -147,13 +147,16 @@ private fun TrackRow(track: Track, playing: Boolean, modifier: Modifier, onClick
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal
             )
-            Text(
-                "${track.artist} · ${track.album}",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.7f)
-            )
+            val subtitle = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · ")
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+            }
         }
         Text(
             formatTime(track.durationMs),

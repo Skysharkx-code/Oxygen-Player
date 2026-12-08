@@ -348,12 +348,14 @@ internal fun TrackPicker(tracks: List<Track>, onPick: (Track) -> Unit, onDismiss
                                 .padding(10.dp)
                         ) {
                             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                track.artist,
-                                color = Color.White.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (track.artist.isNotBlank()) {
+                                Text(
+                                    track.artist,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

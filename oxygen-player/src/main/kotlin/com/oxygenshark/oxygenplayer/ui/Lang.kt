@@ -106,6 +106,7 @@ private val EN: Map<String, String> = mapOf(
     "Авто" to "Auto",
     "Программная" to "Software",
     "Производительность" to "Performance",
+    "Динамичный визуалайзер" to "Dynamic visualizer",
     "Тип стекла" to "Glass type",
     "Обложки" to "Covers",
     "Название трека или исполнитель" to "Track title or artist",

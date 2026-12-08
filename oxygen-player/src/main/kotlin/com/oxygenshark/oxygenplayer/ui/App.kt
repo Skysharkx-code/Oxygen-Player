@@ -124,6 +124,17 @@ object CalmMode {
     }
 }
 
+/** Состояние динамичного визуалайзера (по умолчанию включено). */
+object DynamicVisualizerMode {
+    var on by mutableStateOf(AppSettings.getDynamicVisualizer())
+        private set
+
+    fun set(value: Boolean) {
+        on = value
+        AppSettings.setDynamicVisualizer(value)
+    }
+}
+
 /** Названия разделов хранятся по-русски и переводятся через tr() при показе. */
 private enum class Section(val title: String, val icon: ImageVector) {
     HOME("Главная", Icons.Rounded.Home),
@@ -720,6 +731,11 @@ private fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Switch(checked = CalmMode.on, onCheckedChange = { CalmMode.set(it) })
                             Text(tr("Упрощённые анимации (меньше лагов)"), color = Color.White.copy(alpha = 0.85f))
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Switch(checked = DynamicVisualizerMode.on, onCheckedChange = { DynamicVisualizerMode.set(it) })
+                            Text(tr("Динамичный визуалайзер"), color = Color.White.copy(alpha = 0.85f))
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

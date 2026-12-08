@@ -222,13 +222,15 @@ fun StatsScreen(refreshKey: Any?, isActive: Boolean = true, onPlay: (List<Track>
                             CoverImage(track.coverPath, size = 48.dp, corner = 10.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    track.artist,
-                                    color = Color.White.copy(alpha = 0.75f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                                if (track.artist.isNotBlank()) {
+                                    Text(
+                                        track.artist,
+                                        color = Color.White.copy(alpha = 0.75f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
                                 Spacer(Modifier.height(6.dp))
                                 // Полоска относительного времени или числа прослушиваний.
                                 Box(

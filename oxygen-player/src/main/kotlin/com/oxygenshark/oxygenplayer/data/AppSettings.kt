@@ -39,6 +39,14 @@ object AppSettings {
         prefs.flush()
     }
 
+    /** Динамичный визуалайзер в полном плеере (по умолчанию включён). */
+    fun getDynamicVisualizer(): Boolean = prefs.getBoolean(KEY_DYNAMIC_VISUALIZER, true)
+
+    fun setDynamicVisualizer(on: Boolean) {
+        prefs.putBoolean(KEY_DYNAMIC_VISUALIZER, on)
+        prefs.flush()
+    }
+
     fun getFloat(key: String, default: Float): Float = prefs.getFloat(key, default)
 
     fun setFloat(key: String, value: Float) {
@@ -86,6 +94,7 @@ object AppSettings {
     private const val KEY_VSYNC = "vsync"
     private const val KEY_RENDER = "render"
     private const val KEY_CALM = "calm"
+    private const val KEY_DYNAMIC_VISUALIZER = "dynamic_visualizer"
     private const val KEY_LANG = "lang"
     private const val KEY_TINT = "tint"
     private const val KEY_WALLPAPER = "wallpaper"

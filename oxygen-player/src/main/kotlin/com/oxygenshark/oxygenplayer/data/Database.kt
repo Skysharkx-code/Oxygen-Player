@@ -56,6 +56,10 @@ object Database {
                     s.executeUpdate("ALTER TABLE plays ADD COLUMN listenedMs INTEGER")
                 } catch (_: Exception) {
                 }
+                try {
+                    s.executeUpdate("UPDATE tracks SET artist = '' WHERE artist IN ('Неизвестный исполнитель', 'Unknown Artist')")
+                } catch (_: Exception) {
+                }
             }
         }
     }

@@ -117,6 +117,7 @@ import com.oxygenshark.oxygenplayer.data.Track
 import com.oxygenshark.oxygenplayer.data.currentLyricIndex
 import com.oxygenshark.oxygenplayer.data.karaokeCharPos
 import com.oxygenshark.oxygenplayer.data.parseLyrics
+import com.oxygenshark.oxygenplayer.playback.AudioBeatAnalyzer
 import com.oxygenshark.oxygenplayer.playback.PlaybackController
 import java.io.File
 import javax.imageio.ImageIO
@@ -418,12 +419,14 @@ fun FullPlayer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        track.artist,
-                        color = Color.White.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (track.artist.isNotBlank()) {
+                        Text(
+                            track.artist,
+                            color = Color.White.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
 
                     SeekBar(controller, Modifier.fillMaxWidth(0.9f))
@@ -475,7 +478,7 @@ fun FullPlayer(
                     val visualizerColor = palette.accent ?: LocalTint.current.swatch
                     if (lyrics.isEmpty()) {
                         // Текста нет: визуалайзер занимает всю правую часть.
-                        Visualizer(controller.isPlaying, visualizerColor, Modifier.fillMaxWidth().weight(1f))
+                        Visualizer(controller, track.path, visualizerColor, Modifier.fillMaxWidth().weight(1f))
                     } else if (lyrics.none { it.timed }) {
                         // Обычный текст без таймкодов: аккуратный читаемый курсив (Lora Italic).
                         val plainCursiveFamily = remember {
@@ -503,7 +506,7 @@ fun FullPlayer(
                                 )
                             }
                         }
-                        Visualizer(controller.isPlaying, visualizerColor, Modifier.fillMaxWidth().height(96.dp))
+                        Visualizer(controller, track.path, visualizerColor, Modifier.fillMaxWidth().height(96.dp))
                     } else {
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             LyricsCanvas(
@@ -514,7 +517,7 @@ fun FullPlayer(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        Visualizer(controller.isPlaying, visualizerColor, Modifier.fillMaxWidth().height(96.dp))
+                        Visualizer(controller, track.path, visualizerColor, Modifier.fillMaxWidth().height(96.dp))
                     }
                 }
             }
@@ -528,36 +531,80 @@ fun FullPlayer(
  * опустились, и не запускается вовсе в упрощённом режиме. Не чаще 30 раз в секунду, чтобы не мешать тексту.
  */
 @Composable
-private fun Visualizer(playing: Boolean, color: Color, modifier: Modifier) {
+private fun Visualizer(controller: PlaybackController, trackPath: String, color: Color, modifier: Modifier) {
+    val playing = controller.isPlaying
     val calm = CalmMode.on
-    val bars = 40
+    val dynamic = DynamicVisualizerMode.on
+    val bars = AudioBeatAnalyzer.BANDS
     val heights = remember { FloatArray(bars) }
+    val rawBands = remember { FloatArray(bars) }
+    val smoothedTargets = remember { FloatArray(bars) }
     val frame = remember { mutableStateOf(0L) }
 
-    LaunchedEffect(playing, calm) {
+    val spectrum by produceState<AudioBeatAnalyzer.TrackSpectrum?>(
+        initialValue = AudioBeatAnalyzer.getCached(trackPath),
+        key1 = trackPath
+    ) {
+        value = AudioBeatAnalyzer.analyze(trackPath)
+    }
+
+    LaunchedEffect(playing, calm, dynamic, trackPath) {
         if (calm) {
             heights.fill(0.05f)
             frame.value++
             return@LaunchedEffect
         }
         var last = 0L
+        val frameIntervalNs = if (dynamic) 16_000_000L else 33_000_000L
         while (true) {
             var idle = false
             withFrameNanos { nanos ->
-                if (last == 0L || nanos - last >= 33_000_000L) {
+                if (last == 0L || nanos - last >= frameIntervalNs) {
                     last = nanos
                     val time = nanos / 1e9
+                    val posMs = controller.precisePositionMs(nanos)
+                    val activeSpectrum = spectrum ?: AudioBeatAnalyzer.getCached(trackPath)
+                    val beat = if (playing && activeSpectrum != null) {
+                        activeSpectrum.sample(posMs, rawBands)
+                    } else {
+                        -1f
+                    }
+                    val hasRealAudio = playing && beat >= 0f
+
+                    if (hasRealAudio) {
+                        // Лёгкое пространственное сглаживание соседних полос, чтобы спектр двигался цельной волной под бит.
+                        for (i in 0 until bars) {
+                            val left = rawBands[maxOf(0, i - 1)]
+                            val center = rawBands[i]
+                            val right = rawBands[minOf(bars - 1, i + 1)]
+                            val blended = left * 0.18f + center * 0.64f + right * 0.18f
+                            smoothedTargets[i] = if (dynamic) {
+                                blended
+                            } else {
+                                0.05f + (blended - 0.05f) * 0.58f
+                            }
+                        }
+                    }
+
                     var maxDelta = 0f
                     for (i in 0 until bars) {
-                        val target = if (playing) {
-                            val x = i / bars.toDouble()
-                            val a = 0.5 + 0.5 * sin(time * (2.1 + 1.7 * sin(i * 0.37)) + i * 0.9)
-                            val b = 0.5 + 0.5 * sin(time * 3.3 + i * 1.3)
-                            ((0.12 + 0.88 * a * (0.55 + 0.45 * b)) * (1.0 - 0.55 * x)).toFloat()
-                        } else {
-                            0.05f
+                        val target = when {
+                            !playing -> 0.05f
+                            hasRealAudio -> smoothedTargets[i].coerceIn(0.04f, 1f)
+                            else -> {
+                                // Запасная плавная волна на первые миллисекунды, пока декодируется начало трека.
+                                val x = i / bars.toDouble()
+                                val a = 0.5 + 0.5 * sin(time * (2.1 + 1.7 * sin(i * 0.37)) + i * 0.9)
+                                val b = 0.5 + 0.5 * sin(time * 3.3 + i * 1.3)
+                                ((0.10 + 0.70 * a * (0.55 + 0.45 * b)) * (1.0 - 0.55 * x)).toFloat()
+                            }
                         }
-                        val step = (target - heights[i]) * 0.2f
+                        val responsiveness = if (dynamic) {
+                            if (target > heights[i]) 0.66f else 0.28f
+                        } else {
+                            if (target > heights[i]) 0.26f else 0.16f
+                        }
+                        val step = (target - heights[i]) * responsiveness
                         heights[i] += step
                         maxDelta = maxOf(maxDelta, abs(step))
                     }
