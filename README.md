@@ -25,50 +25,20 @@ A local desktop music player for Linux built with Kotlin and Compose Multiplatfo
 
 ---
 
-## Requirements
+## Installation
 
-To build and run on **Fedora / RHEL-based distributions**, install JDK 21, `rpm-build`, and `vlc` (required for `vlcj` audio playback):
+### Fedora / RHEL-based Distributions (Prebuilt RPM)
 
-```bash
-sudo dnf install -y java-21-openjdk-devel java-21-openjdk-jmods rpm-build vlc unzip curl
-```
+Prebuilt `.rpm` packages are automatically built and attached to every tag on the [GitHub Releases](https://github.com/Skysharkx-code/Oxygen-Player/releases) page—no JDK or Gradle setup required.
 
-> **Note:** Fedora 41+ no longer ships `gradle` in its default DNF repositories. Both `install.sh` and the GitHub Actions workflow automatically download Gradle `8.10.2` if `gradle` is not already installed on your system.
-
----
-
-## Quick Start & Installation
-
-### Option 1: Automated RPM Build & Install
-
-Run the included `install.sh` script from the repository root:
+1. Download `oxygen-player-1.0.0-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
+2. Install the package with `dnf` (this also pulls in `vlc` for audio playback):
 
 ```bash
-chmod +x install.sh
-./install.sh
+sudo dnf install -y ~/Downloads/oxygen-player-1.0.0-1.x86_64.rpm
 ```
 
-This builds the `1.0.0` `.rpm` package and installs it via `sudo dnf install -y`.
-
-### Option 2: Manual Build & Run
-
-```bash
-cd oxygen-player
-
-# Run directly without installing the RPM package
-gradle run
-
-# Build the RPM package
-gradle packageRpm
-```
-
-The generated RPM package will be located at:
-`oxygen-player/build/compose/binaries/main/rpm/oxygen-player-1.0.0-1.x86_64.rpm`
-
-Install it manually with:
-```bash
-sudo dnf install -y oxygen-player/build/compose/binaries/main/rpm/oxygen-player-1.0.0-1.x86_64.rpm
-```
+*(If `vlc` is not already installed on your system, make sure RPM Fusion is enabled or install `vlc` via `sudo dnf install -y vlc`.)*
 
 ---
 
@@ -76,8 +46,8 @@ sudo dnf install -y oxygen-player/build/compose/binaries/main/rpm/oxygen-player-
 
 ```text
 .
-├── .github/workflows/build.yml   # GitHub Actions CI: automated RPM build
-├── install.sh                    # Helper script to build & install RPM on Fedora
+├── .github/workflows/build.yml   # GitHub Actions CI: automated RPM build & Release
+├── install.sh                    # Helper script to build & install RPM from source
 ├── CHANGELOG.md                  # Release notes (v1.0.0)
 ├── LICENSE                       # MIT License
 ├── README.md                     # Project documentation
@@ -94,10 +64,35 @@ sudo dnf install -y oxygen-player/build/compose/binaries/main/rpm/oxygen-player-
 
 ---
 
-## GNOME Dock Icon
+## Building from Source (Developers)
 
-On startup, Oxygen Player automatically creates `~/.local/share/applications/oxygen-player.desktop` and copies its icon to `~/.local/share/icons/hicolor/512x512/apps/` (`DesktopIntegration.kt`). If running via `gradle run` without installing the `.rpm`, you can also register the desktop entry manually:
+If you want to modify the source code or test `main` before a release is published:
+
+### Build Requirements
 
 ```bash
-./oxygen-player/packaging/install-desktop.sh
+sudo dnf install -y java-21-openjdk-devel java-21-openjdk-jmods rpm-build vlc unzip curl
 ```
+
+> **Note:** Fedora 41+ no longer ships `gradle` in its default DNF repositories. Both `install.sh` and the GitHub Actions workflow automatically download Gradle `8.10.2` if `gradle` is not already installed on your system.
+
+### Automated Local Build & Install
+
+```bash
+chmod +x install.sh
+./install.sh
+```
+
+### Manual Gradle Commands
+
+```bash
+cd oxygen-player
+
+# Run directly in development mode
+gradle run
+
+# Build the RPM package manually
+gradle packageRpm
+```
+
+The generated `.rpm` will be written to `oxygen-player/build/compose/binaries/main/rpm/`. When running via `gradle run` without installing the `.rpm`, you can register the GNOME desktop entry manually with `./oxygen-player/packaging/install-desktop.sh`.
