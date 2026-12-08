@@ -1,0 +1,33 @@
+name: Build Oxygen Player RPM
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-rpm:
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:41
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          dnf install -y java-21-openjdk-devel gradle rpm-build findutils
+
+      - name: Build RPM package
+        working-directory: oxygen-player
+        run: |
+          gradle packageRpm --no-daemon
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxygen-player-rpm-v1.0.0
+          path: oxygen-player/build/compose/binaries/main/rpm/*.rpm

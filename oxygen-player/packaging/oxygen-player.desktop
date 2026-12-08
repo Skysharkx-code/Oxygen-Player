@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Oxygen Player
+Comment=Desktop music player
+Exec=/opt/oxygen-player/bin/oxygen-player %U
+Icon=oxygen-player
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=oxygen-player

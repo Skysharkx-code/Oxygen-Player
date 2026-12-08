@@ -1,0 +1,92 @@
+package com.oxygenshark.oxygenplayer.data
+
+import java.util.prefs.Preferences
+
+/**
+ * Настройки хранятся в системных Preferences (на Linux это ~/.java/.userPrefs).
+ * Каждая запись сразу сохраняется на диск.
+ */
+object AppSettings {
+    private val prefs: Preferences = Preferences.userRoot().node("com/oxygenshark/oxygenplayer")
+
+    fun getTintId(): String = prefs.get(KEY_TINT, "mint")
+
+    fun setTintId(id: String) {
+        prefs.put(KEY_TINT, id)
+        prefs.flush()
+    }
+
+    fun getWallpaper(): String? = prefs.get(KEY_WALLPAPER, null)
+
+    fun setWallpaper(value: String) {
+        prefs.put(KEY_WALLPAPER, value)
+        prefs.flush()
+    }
+
+    /** Язык интерфейса: "en" по умолчанию, или "ru". */
+    fun getLang(): String = prefs.get(KEY_LANG, "en")
+
+    fun setLang(code: String) {
+        prefs.put(KEY_LANG, code)
+        prefs.flush()
+    }
+
+    /** Упрощённые анимации: без переливания фона полного плеера. */
+    fun getCalm(): Boolean = prefs.getBoolean(KEY_CALM, false)
+
+    fun setCalm(on: Boolean) {
+        prefs.putBoolean(KEY_CALM, on)
+        prefs.flush()
+    }
+
+    fun getFloat(key: String, default: Float): Float = prefs.getFloat(key, default)
+
+    fun setFloat(key: String, value: Float) {
+        prefs.putFloat(key, value)
+        prefs.flush()
+    }
+
+    fun getString(key: String, default: String): String = prefs.get(key, default)
+
+    fun setString(key: String, value: String) {
+        prefs.put(key, value)
+        prefs.flush()
+    }
+
+    /** Режим отрисовки окна: "auto", "software" или "opengl". Применяется при следующем запуске. */
+    fun getRender(): String = prefs.get(KEY_RENDER, "auto")
+
+    fun setRender(mode: String) {
+        prefs.put(KEY_RENDER, mode)
+        prefs.flush()
+    }
+
+    /** Вертикальная синхронизация окна (по умолчанию выключена для плавной работы высокой герцовки на XWayland). Применяется при следующем запуске. */
+    fun getVsync(): Boolean = prefs.getBoolean(KEY_VSYNC, false)
+
+    fun setVsync(on: Boolean) {
+        prefs.putBoolean(KEY_VSYNC, on)
+        prefs.flush()
+    }
+
+    /** Частота кадров интерфейса в Гц: 60, 90, 120, 144, 165 или 240. */
+    fun getFpsLimit(): Int = prefs.getInt(KEY_FPS_LIMIT, 144).let {
+        if (it in FPS_OPTIONS) it else 144
+    }
+
+    fun setFpsLimit(hz: Int) {
+        val safe = if (hz in FPS_OPTIONS) hz else 144
+        prefs.putInt(KEY_FPS_LIMIT, safe)
+        prefs.flush()
+    }
+
+    val FPS_OPTIONS = listOf(60, 90, 120, 144, 165, 240)
+
+    private const val KEY_FPS_LIMIT = "fps_limit"
+    private const val KEY_VSYNC = "vsync"
+    private const val KEY_RENDER = "render"
+    private const val KEY_CALM = "calm"
+    private const val KEY_LANG = "lang"
+    private const val KEY_TINT = "tint"
+    private const val KEY_WALLPAPER = "wallpaper"
+}

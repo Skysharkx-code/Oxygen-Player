@@ -1,0 +1,318 @@
+package com.oxygenshark.oxygenplayer.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.oxygenshark.oxygenplayer.data.Database
+import com.oxygenshark.oxygenplayer.data.Importer
+import com.oxygenshark.oxygenplayer.data.Playlist
+import com.oxygenshark.oxygenplayer.data.Track
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Экран плейлистов: слева список и создание, справа обложка, треки выбранного плейлиста и импорт в него. */
+@Composable
+fun PlaylistsScreen(
+    version: Int,
+    shuffleEnabled: Boolean,
+    onChanged: () -> Unit,
+    onPlay: (List<Track>, Int) -> Unit,
+    onPlayShuffled: (List<Track>) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var selected by remember { mutableStateOf<Playlist?>(null) }
+    var newName by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    var importStatus by remember { mutableStateOf<String?>(null) }
+    var addMenuOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(version) {
+        playlists = withContext(Dispatchers.IO) { Database.playlists() }
+        selected = selected?.let { s -> playlists.firstOrNull { it.id == s.id } }
+    }
+
+    val tracks by produceState<List<Track>>(emptyList(), selected?.id, version) {
+        value = selected?.let { p -> withContext(Dispatchers.IO) { Database.playlistTracks(p.id) } } ?: emptyList()
+    }
+
+    /**
+     * Импорт сразу в выбранный плейлист. Добавляются новые треки и уже существующие в библиотеке,
+     * если их имя файла совпадает с выбранным. names — имена выбранных файлов (для ZIP пусто).
+     */
+    fun importIntoSelected(names: Set<String>, action: () -> Any?) {
+        val playlist = selected ?: return
+        scope.launch {
+            importing = true
+            importStatus = tr("Импорт в плейлист…")
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val before = Database.allTracks().map { it.id }.toSet()
+                    action()
+                    Database.allTracks()
+                        .filter { it.id !in before || (names.isNotEmpty() && File(it.path).name in names) }
+                        .onEach { Database.addToPlaylist(playlist.id, it.id) }
+                        .size
+                }
+            }
+            importing = false
+            importStatus = result.fold(
+                onSuccess = { tr("Добавлено в плейлист: ") + it },
+                onFailure = { tr("Ошибка импорта: ") + it.message }
+            )
+            onChanged()
+        }
+    }
+
+    GlassCard(Modifier.fillMaxSize(), cornerRadius = 28.dp) {
+        Row(
+            Modifier.fillMaxSize().padding(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Column(Modifier.width(280.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("Плейлисты"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        placeholder = { Text(tr("Название")) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            val name = newName.trim()
+                            scope.launch {
+                                withContext(Dispatchers.IO) { Database.createPlaylist(name) }
+                                newName = ""
+                                onChanged()
+                            }
+                        }
+                    ) { Text(tr("Создать")) }
+                }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(playlists, key = { it.id }) { playlist ->
+                        val isSelected = playlist.id == selected?.id
+                        val rowBackground by animateColorAsState(
+                            if (isSelected) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+                            animationSpec = tween(300),
+                            label = "playlist-bg"
+                        )
+                        Row(
+                            Modifier
+                                .animateItem()
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(rowBackground)
+                                .clickable { selected = playlist }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CoverImage(playlist.coverPath, size = 36.dp, corner = 8.dp)
+                            Text(
+                                playlist.name,
+                                Modifier.weight(1f).padding(horizontal = 10.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${playlist.count}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val current = selected
+                if (current == null) {
+                    Text(
+                        tr("Выберите плейлист слева или создайте новый. Добавить трек можно через меню ⋮ в полном плеере."),
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CoverImage(current.coverPath, size = 96.dp, corner = 18.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                current.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = tracks.isNotEmpty(), onClick = { onPlay(tracks, 0) }) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(tr("Играть плейлист"))
+                                }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        val path = withContext(Dispatchers.IO) { pickAndStoreCover(allowGif = true) }
+                                        if (path != null) {
+                                            withContext(Dispatchers.IO) { Database.setPlaylistCover(current.id, path) }
+                                            onChanged()
+                                        }
+                                    }
+                                }) { Text(tr("Сменить обложку")) }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { Database.deletePlaylist(current.id) }
+                                        selected = null
+                                        onChanged()
+                                    }
+                                }) { Text(tr("Удалить")) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box {
+                                    OutlinedButton(enabled = !importing, onClick = { addMenuOpen = true }) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tr("Добавить"))
+                                    }
+                                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Добавить файлы")) },
+                                            onClick = {
+                                                addMenuOpen = false
+                                                val files = chooseFiles(multi = true, filter = AUDIO_FILTER)
+                                                if (files.isNotEmpty()) {
+                                                    importIntoSelected(files.map { it.name }.toSet()) { Importer.importPaths(files) }
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Добавить папку")) },
+                                            onClick = {
+                                                addMenuOpen = false
+                                                val dirs = chooseFiles(dirs = true)
+                                                if (dirs.isNotEmpty()) {
+                                                    val names = dirs.flatMap { d -> d.walkTopDown().filter { it.isFile }.map { it.name }.toList() }
+                                                    importIntoSelected(names.toSet()) { Importer.importPaths(dirs) }
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(tr("Добавить ZIP-архив")) },
+                                            onClick = {
+                                                addMenuOpen = false
+                                                val zip = chooseFiles(filter = ZIP_FILTER).firstOrNull()
+                                                if (zip != null) importIntoSelected(emptySet()) { Importer.importZip(zip) }
+                                            }
+                                        )
+                                    }
+                                }
+                                if (shuffleEnabled) {
+                                    Button(
+                                        enabled = tracks.isNotEmpty(),
+                                        onClick = { onPlayShuffled(tracks) }
+                                    ) {
+                                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tr("Случайный порядок"))
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        enabled = tracks.isNotEmpty(),
+                                        onClick = { onPlayShuffled(tracks) }
+                                    ) {
+                                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tr("Случайный порядок"))
+                                    }
+                                }
+                            }
+                            importStatus?.let {
+                                Text(it, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f))
+                            }
+                        }
+                    }
+
+                    if (tracks.isEmpty()) {
+                        Text(tr("В плейлисте пока нет треков."), color = Color.White.copy(alpha = 0.6f))
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            itemsIndexed(tracks, key = { _, t -> t.id }) { index, track ->
+                                Row(
+                                    Modifier
+                                        .animateItem()
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onPlay(tracks, index) }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CoverImage(track.coverPath, size = 44.dp)
+                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            track.artist,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                    Text(
+                                        formatTime(track.durationMs),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
