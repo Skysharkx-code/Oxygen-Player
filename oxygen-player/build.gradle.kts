@@ -42,7 +42,7 @@ compose.desktop {
             modules("java.sql", "java.prefs", "java.desktop")
             packageName = "oxygen-player"
             packageVersion = "1.0.0"
-            description = "Oxygen Player — локальный музыкальный плеер"
+            description = "Oxygen Player — local desktop music player"
             vendor = "oxygenshark"
 
             linux {

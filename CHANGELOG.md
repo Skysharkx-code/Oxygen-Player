@@ -2,13 +2,13 @@
 
 ## [1.0.0] — 2026-12-08
 
-Первый стабильный релиз **Oxygen Player v1.0.0**.
+First stable release of **Oxygen Player v1.0.0**.
 
-### Основные возможности и улучшения
-- Полноценный локальный аудиоплеер на базе **Kotlin 2.0** + **Compose Multiplatform 1.7** + **libVLC (vlcj)**.
-- Дизайн **Liquid Glass** с настройкой прозрачности, размытия, скруглений, 12 цветовых оттенков, кастомного цвета и обоев.
-- Встроенный поиск обложек (iTunes, Deezer, MusicBrainz) и текстов песен (LRCLIB, Lyrics.ovh, Genius) прямо в диалоге редактирования трека.
-- Плавная вертикальная анимация переключения разделов в главном окне.
-- Подсветка синхронизированных текстов с учётом слогового ритма и плавным прохождением знаков препинания без отскока назад.
-- Отображение несинхронизированных текстов (`Plain Text`) читаемым курсивом (`Lora Italic`).
-- Статистика прослушиваний, плейлисты, импорт из папок и ZIP-архивов, интеграция с GNOME MPRIS и Discord Rich Presence.
+### Highlights & Features
+- Local desktop audio player powered by **Kotlin 2.0**, **Compose Multiplatform 1.7**, and **libVLC (vlcj)**.
+- **Liquid Glass** interface with adjustable opacity, blur, corner radius, 12 color themes, custom HEX color picker, and wallpapers.
+- Built-in cover art search (iTunes, Deezer, MusicBrainz) and lyrics search (LRCLIB, Lyrics.ovh, Genius) directly inside the track editor dialog.
+- Smooth vertical slide transitions between navigation sections.
+- Syllable-aware synchronized lyric highlighting with smooth punctuation progression.
+- Readable cursive (`Lora Italic`) styling for non-synchronized (`Plain Text`) lyrics.
+- Listening statistics, playlists, folder & ZIP archive import, GNOME MPRIS controls, and Discord Rich Presence.

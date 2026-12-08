@@ -19,7 +19,15 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          dnf install -y java-21-openjdk-devel gradle rpm-build findutils
+          dnf install -y java-21-openjdk-devel rpm-build findutils unzip curl-minimal
+
+      - name: Install Gradle 8.10.2
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          ln -sf /opt/gradle-8.10.2/bin/gradle /usr/local/bin/gradle
+          rm -f /tmp/gradle.zip
+          gradle --version
 
       - name: Build RPM package
         working-directory: oxygen-player
