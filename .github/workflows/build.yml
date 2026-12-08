@@ -19,7 +19,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          dnf install -y java-21-openjdk-devel rpm-build findutils unzip curl-minimal
+          dnf install -y java-21-openjdk-devel java-21-openjdk-jmods rpm-build findutils unzip curl-minimal
 
       - name: Install Gradle 8.10.2
         run: |
@@ -32,7 +32,7 @@ jobs:
       - name: Build RPM package
         working-directory: oxygen-player
         run: |
-          gradle packageRpm --no-daemon
+          gradle packageRpm --no-daemon || (cat build/compose/logs/createRuntimeImage/* 2>/dev/null || true; exit 1)
 
       - name: Upload RPM artifact
         uses: actions/upload-artifact@v4

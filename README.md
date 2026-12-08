@@ -30,7 +30,7 @@ A local desktop music player for Linux built with Kotlin and Compose Multiplatfo
 To build and run on **Fedora / RHEL-based distributions**, install JDK 21, `rpm-build`, and `vlc` (required for `vlcj` audio playback):
 
 ```bash
-sudo dnf install -y java-21-openjdk-devel rpm-build vlc unzip curl
+sudo dnf install -y java-21-openjdk-devel java-21-openjdk-jmods rpm-build vlc unzip curl
 ```
 
 > **Note:** Fedora 41+ no longer ships `gradle` in its default DNF repositories. Both `install.sh` and the GitHub Actions workflow automatically download Gradle `8.10.2` if `gradle` is not already installed on your system.
