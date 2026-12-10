@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Oxygen Player
+Comment=APPLICATION_DESCRIPTION
+Exec=APPLICATION_LAUNCHER %U
+Icon=APPLICATION_ICON
+Terminal=false
+Type=Application
+Categories=DEPLOY_BUNDLE_CATEGORY
+StartupWMClass=oxygen-player

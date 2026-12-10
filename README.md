@@ -1,6 +1,6 @@
-# Oxygen Player `v1.0.0`
+# Oxygen Player `v1.0.1`
 
-[![Version](https://img.shields.io/badge/version-1.0.0-00d2ff?style=flat-square)](https://github.com/Skysharkx-code/Oxygen-Player/releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-00d2ff?style=flat-square)](https://github.com/Skysharkx-code/Oxygen-Player/releases)
 [![Platform](https://img.shields.io/badge/platform-Linux%20(Fedora%20%2F%20RPM)-51a2da?style=flat-square)](https://fedoraproject.org/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Compose Desktop](https://img.shields.io/badge/Compose%20Multiplatform-1.7.1-4285f4?style=flat-square)](https://www.jetbrains.com/lp/compose-multiplatform/)
@@ -31,11 +31,11 @@ A local desktop music player for Linux built with Kotlin and Compose Multiplatfo
 
 Prebuilt `.rpm` packages are automatically built and attached to every tag on the [GitHub Releases](https://github.com/Skysharkx-code/Oxygen-Player/releases) page—no JDK or Gradle setup required.
 
-1. Download `oxygen-player-1.0.0-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
+1. Download `oxygen-player-1.0.1-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
 2. Install the package with `dnf` (this also pulls in `vlc` for audio playback):
 
 ```bash
-sudo dnf install -y ~/Downloads/oxygen-player-1.0.0-1.x86_64.rpm
+sudo dnf install -y ~/Downloads/oxygen-player-1.0.1-1.x86_64.rpm
 ```
 
 *(If `vlc` is not already installed on your system, make sure RPM Fusion is enabled or install `vlc` via `sudo dnf install -y vlc`.)*
@@ -48,11 +48,11 @@ sudo dnf install -y ~/Downloads/oxygen-player-1.0.0-1.x86_64.rpm
 .
 ├── .github/workflows/build.yml   # GitHub Actions CI: automated RPM build & Release
 ├── install.sh                    # Helper script to build & install RPM from source
-├── CHANGELOG.md                  # Release notes (v1.0.0)
+├── CHANGELOG.md                  # Release notes (v1.0.1)
 ├── LICENSE                       # MIT License
 ├── README.md                     # Project documentation
 └── oxygen-player/                # Source code (Kotlin + Compose Desktop)
-    ├── build.gradle.kts          # Gradle & jpackage configuration (v1.0.0)
+    ├── build.gradle.kts          # Gradle & jpackage configuration (v1.0.1)
     ├── packaging/                # 512x512 icon, .desktop template & desktop installer
     └── src/main/
         ├── kotlin/com/oxygenshark/oxygenplayer/
