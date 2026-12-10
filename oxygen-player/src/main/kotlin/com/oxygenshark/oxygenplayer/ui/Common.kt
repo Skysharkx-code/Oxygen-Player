@@ -496,3 +496,35 @@ private fun AnimatedCoverVideo(path: String, size: Dp, corner: Dp) {
         }
     }
 }
+
+/** Системное окно сохранения ZIP-архива (zenity или AWT FileDialog). */
+fun chooseSaveZipFile(defaultName: String = "oxygen-library.zip"): File? {
+    val title = tr("Сохранить ZIP-архив")
+    runCatching {
+        val builder = ProcessBuilder(
+            "zenity",
+            "--file-selection",
+            "--save",
+            "--confirm-overwrite",
+            "--title=$title",
+            "--filename=$defaultName",
+            "--file-filter=ZIP | *.zip"
+        ).redirectError(ProcessBuilder.Redirect.DISCARD)
+        builder.environment()["GTK_THEME"] = "Adwaita:dark"
+        val process = builder.start()
+        val out = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() == 0 && out.isNotBlank()) {
+            val f = File(out)
+            return if (f.extension.equals("zip", ignoreCase = true)) f else File("${f.absolutePath}.zip")
+        }
+        if (process.exitValue() != 127) return null
+    }
+
+    val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
+        file = defaultName
+    }
+    dialog.isVisible = true
+    val selected = dialog.file ?: return null
+    val f = File(dialog.directory, selected)
+    return if (f.extension.equals("zip", ignoreCase = true)) f else File("${f.absolutePath}.zip")
+}

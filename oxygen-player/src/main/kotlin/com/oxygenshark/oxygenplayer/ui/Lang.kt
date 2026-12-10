@@ -206,4 +206,9 @@ private val EN: Map<String, String> = mapOf(
     "Выбрать этот текст" to "Use these lyrics",
     "Предпросмотр" to "Preview",
     "Закрыть" to "Close",
+    "Экспорт в ZIP" to "Export to ZIP",
+    "Сохранить ZIP-архив" to "Save ZIP archive",
+    "Экспорт в ZIP…" to "Exporting to ZIP…",
+    "Экспортировано треков: " to "Tracks exported: ",
+    "Ошибка экспорта: " to "Export error: ",
 )

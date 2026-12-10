@@ -94,6 +94,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.oxygenshark.oxygenplayer.data.AppSettings
 import com.oxygenshark.oxygenplayer.data.Database
+import com.oxygenshark.oxygenplayer.data.Exporter
 import com.oxygenshark.oxygenplayer.data.Importer
 import com.oxygenshark.oxygenplayer.data.Track
 import com.oxygenshark.oxygenplayer.playback.DISCORD_CLIENT_ID
@@ -367,6 +368,21 @@ fun App(isWindowFocused: Boolean = true) {
                             onAddZip = {
                                 val zip = chooseFiles(filter = ZIP_FILTER).firstOrNull()
                                 if (zip != null) importWith { Importer.importZip(zip) }
+                            },
+                            onExportZip = {
+                                val target = chooseSaveZipFile()
+                                if (target != null) {
+                                    scope.launch {
+                                        status = tr("Экспорт в ZIP…")
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching { Exporter.exportToZip(tracks, target) }
+                                        }
+                                        status = result.fold(
+                                            onSuccess = { tr("Экспортировано треков: ") + it },
+                                            onFailure = { tr("Ошибка экспорта: ") + it.message }
+                                        )
+                                    }
+                                }
                             },
                             onPlay = { list, index -> play(list, index) },
                             onRemove = { removeTrack(it) }

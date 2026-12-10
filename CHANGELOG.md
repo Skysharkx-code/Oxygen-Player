@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.1] — 2026-12-10
+
+### Added
+- **Export Library to ZIP** button in the top toolbar of the Library tab (`Exporter.kt`): embeds track title, artist, album, cover art, and lyrics directly into audio file tags via `jaudiotagger`, and bundles companion `.lrc` / `.txt` lyric files alongside each track for mobile players.
+
 ## [1.0.0] — 2026-12-08
 
 First stable release of **Oxygen Player v1.0.0**.

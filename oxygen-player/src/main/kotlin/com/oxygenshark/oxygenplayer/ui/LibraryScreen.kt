@@ -49,6 +49,7 @@ fun LibraryScreen(
     onAddFiles: () -> Unit,
     onAddFolder: () -> Unit,
     onAddZip: () -> Unit,
+    onExportZip: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
     onRemove: (Track) -> Unit
 ) {
@@ -81,6 +82,12 @@ fun LibraryScreen(
                     Text(tr("Папка"))
                 }
                 OutlinedButton(onClick = onAddZip) { Text("ZIP") }
+                OutlinedButton(
+                    onClick = onExportZip,
+                    enabled = tracks.isNotEmpty()
+                ) {
+                    Text(tr("Экспорт в ZIP"))
+                }
                 Spacer(Modifier.weight(1f))
                 OutlinedTextField(
                     value = query,
