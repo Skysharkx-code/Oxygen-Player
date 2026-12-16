@@ -131,7 +131,6 @@ class VlcPlayer(
         if (isCrossfading) secondaryMp.status().isPlaying() else primaryMp.status().isPlaying()
 
     fun release() {
-        runCatching { equalizer?.release() }
         equalizer = null
         primaryMp.release()
         secondaryMp.release()

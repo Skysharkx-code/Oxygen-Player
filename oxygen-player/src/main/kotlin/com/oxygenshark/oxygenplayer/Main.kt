@@ -1,6 +1,7 @@
 package com.oxygenshark.oxygenplayer
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ fun main() {
         val controller = remember { PlaybackController() }
         var isFullscreen by remember { mutableStateOf(false) }
         var pipOpen by remember { mutableStateOf(false) }
+        var mainFrame by remember { mutableStateOf<Frame?>(null) }
 
         DisposableEffect(Unit) {
             onDispose { controller.release() }
@@ -62,7 +64,7 @@ fun main() {
                         windowState.placement = WindowPlacement.Fullscreen
                     } else {
                         windowState.placement = WindowPlacement.Floating
-                        (this.window as? Frame)?.let { frame ->
+                        mainFrame?.let { frame ->
                             if ((frame.extendedState and Frame.MAXIMIZED_BOTH) != 0) {
                                 frame.extendedState = Frame.NORMAL
                             }
@@ -74,6 +76,9 @@ fun main() {
                 }
             }
         ) {
+            SideEffect {
+                mainFrame = this.window
+            }
             App(
                 controller = controller,
                 isWindowFocused = !windowState.isMinimized,
