@@ -171,6 +171,7 @@ object AudioBeatAnalyzer {
         var runningPeak = 0.08f
         var beatEnvelope = 0f
         var beatCooldownFrames = 0
+        val smoothedBands = FloatArray(BANDS) { 0.04f }
 
         var pendingByte: Int? = null
 
@@ -272,16 +273,20 @@ object AudioBeatAnalyzer {
 
                     val outRow = FloatArray(BANDS)
                     for (b in 0 until BANDS) {
-                        val linear = (rawBands[b] / runningPeak).coerceIn(0f, 1.25f)
-                        // Умеренная логарифмическая компрессия, чтобы на плотных треках сохранялся рельеф спектра.
-                        val compressed = (ln(1.0 + 1.8 * linear) / ln(2.8)).toFloat()
-                        val bassBoost = if (b < 14) {
-                            val weight = 1f - (b / 14f)
-                            beatEnvelope * 0.22f * weight * weight
+                        val linear = (rawBands[b] / runningPeak).coerceIn(0f, 1.2f)
+                        // Мягкая кривая без задирания тихих/плотных гармоник в потолок.
+                        val compressed = (ln(1.0 + 1.45 * linear) / ln(2.45)).toFloat()
+                        val bassBoost = if (b < 12) {
+                            val weight = 1f - (b / 12f)
+                            beatEnvelope * 0.14f * weight * weight
                         } else {
-                            beatEnvelope * 0.04f
+                            0f
                         }
-                        outRow[b] = (0.04f + compressed * 0.84f + bassBoost).coerceIn(0.04f, 1f)
+                        val targetVal = (0.04f + compressed * 0.80f + bassBoost).coerceIn(0.04f, 0.96f)
+                        // Временное сглаживание прямо между 20-мс кадрами БПФ убирает высокочастотную «дрожь» спектра.
+                        val alpha = if (targetVal > smoothedBands[b]) 0.44f else 0.22f
+                        smoothedBands[b] += (targetVal - smoothedBands[b]) * alpha
+                        outRow[b] = smoothedBands[b]
                     }
 
                     frameList.add(outRow)

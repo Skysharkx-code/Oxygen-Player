@@ -555,29 +555,49 @@ private fun Visualizer(controller: PlaybackController, trackPath: String, color:
             return@LaunchedEffect
         }
         var last = 0L
-        val frameIntervalNs = if (dynamic) 16_000_000L else 33_000_000L
+        var clockInitialized = false
+        var smoothPosMs = controller.precisePositionMs()
+        val frameIntervalNs = if (dynamic) 14_000_000L else 28_000_000L
         while (true) {
             var idle = false
             withFrameNanos { nanos ->
                 if (last == 0L || nanos - last >= frameIntervalNs) {
+                    val dtSec = if (last == 0L) 0.016f else ((nanos - last) / 1e9).toFloat().coerceIn(0.004f, 0.08f)
+                    val dtMs = dtSec * 1000.0
                     last = nanos
                     val time = nanos / 1e9
-                    val posMs = controller.precisePositionMs(nanos)
+
+                    // Монотонные ФАПЧ-часы (как у текста): гасят скачки ±35 мс от тиков VLC каждые 250 мс.
+                    val targetPosMs = controller.precisePositionMs(nanos)
+                    if (!clockInitialized || !playing) {
+                        smoothPosMs = targetPosMs
+                        clockInitialized = true
+                    } else {
+                        val err = targetPosMs - smoothPosMs
+                        smoothPosMs = when {
+                            abs(err) > 320.0 -> targetPosMs
+                            abs(err) < 42.0 -> smoothPosMs + dtMs
+                            else -> smoothPosMs + dtMs + err * 0.12
+                        }
+                    }
+
                     val activeSpectrum = spectrum ?: AudioBeatAnalyzer.getCached(trackPath)
                     val beat = if (playing && activeSpectrum != null) {
-                        activeSpectrum.sample(posMs, rawBands)
+                        activeSpectrum.sample(smoothPosMs, rawBands)
                     } else {
                         -1f
                     }
                     val hasRealAudio = playing && beat >= 0f
 
                     if (hasRealAudio) {
-                        // Лёгкое пространственное сглаживание соседних полос, чтобы спектр двигался цельной волной под бит.
+                        // 5-точечное гауссово сглаживание по соседним полосам для плавной волны без «пилы».
                         for (i in 0 until bars) {
-                            val left = rawBands[maxOf(0, i - 1)]
-                            val center = rawBands[i]
-                            val right = rawBands[minOf(bars - 1, i + 1)]
-                            val blended = left * 0.22f + center * 0.56f + right * 0.22f
+                            val b0 = rawBands[maxOf(0, i - 2)]
+                            val b1 = rawBands[maxOf(0, i - 1)]
+                            val b2 = rawBands[i]
+                            val b3 = rawBands[minOf(bars - 1, i + 1)]
+                            val b4 = rawBands[minOf(bars - 1, i + 2)]
+                            val blended = b0 * 0.08f + b1 * 0.22f + b2 * 0.40f + b3 * 0.22f + b4 * 0.08f
                             smoothedTargets[i] = if (dynamic) {
                                 blended
                             } else {
@@ -586,25 +606,25 @@ private fun Visualizer(controller: PlaybackController, trackPath: String, color:
                         }
                     }
 
+                    val attackRate = if (dynamic) 17.5f else 10.5f
+                    val releaseRate = if (dynamic) 7.5f else 5.5f
+                    val attackAlpha = 1f - kotlin.math.exp(-dtSec * attackRate)
+                    val releaseAlpha = 1f - kotlin.math.exp(-dtSec * releaseRate)
+
                     var maxDelta = 0f
                     for (i in 0 until bars) {
                         val target = when {
                             !playing -> 0.05f
-                            hasRealAudio -> smoothedTargets[i].coerceIn(0.04f, 1f)
+                            hasRealAudio -> smoothedTargets[i].coerceIn(0.04f, 0.98f)
                             else -> {
-                                // Запасная плавная волна на первые миллисекунды, пока декодируется начало трека.
                                 val x = i / bars.toDouble()
                                 val a = 0.5 + 0.5 * sin(time * (2.1 + 1.7 * sin(i * 0.37)) + i * 0.9)
                                 val b = 0.5 + 0.5 * sin(time * 3.3 + i * 1.3)
                                 ((0.10 + 0.70 * a * (0.55 + 0.45 * b)) * (1.0 - 0.55 * x)).toFloat()
                             }
                         }
-                        val responsiveness = if (dynamic) {
-                            if (target > heights[i]) 0.42f else 0.16f
-                        } else {
-                            if (target > heights[i]) 0.24f else 0.14f
-                        }
-                        val step = (target - heights[i]) * responsiveness
+                        val alpha = if (target > heights[i]) attackAlpha else releaseAlpha
+                        val step = (target - heights[i]) * alpha
                         heights[i] += step
                         maxDelta = maxOf(maxDelta, abs(step))
                     }

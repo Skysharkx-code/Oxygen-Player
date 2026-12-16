@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.3] — 2026-12-16
+
+### Fixed
+- **Visualizer Anti-Jitter & Liquid Smoothing** (`AudioBeatAnalyzer.kt`, `FullPlayer.kt`): added temporal envelope smoothing across 20 ms FFT frames, 5-band spatial blending, frame-rate-independent exponential damping, and a phase-locked playback clock in the visualizer to eliminate VLC 250 ms timestamp jumps and micro-jitter on fast Eurobeat tracks.
+
 ## [1.0.2] — 2026-12-16
 
 ### Improved
