@@ -22,11 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,25 +35,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowScope
 import com.oxygenshark.oxygenplayer.data.AppSettings
-import com.oxygenshark.oxygenplayer.data.Database
-import com.oxygenshark.oxygenplayer.data.LyricLine
-import com.oxygenshark.oxygenplayer.data.currentLyricIndex
-import com.oxygenshark.oxygenplayer.data.parseLyrics
 import com.oxygenshark.oxygenplayer.playback.PlaybackController
 import com.oxygenshark.oxygenplayer.ui.theme.resolveTint
 import java.awt.MouseInfo
 import java.awt.Point
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
-/** Компактное окно поверх всех окон (Picture-in-Picture / Always-on-Top) с обложкой, текущей строкой текста и управлением. */
+/** Компактное окно поверх всех окон (Picture-in-Picture / Always-on-Top) с обложкой, названием плейлиста и управлением. */
 @Composable
 fun WindowScope.PipMiniPlayer(
     controller: PlaybackController,
     onClosePip: () -> Unit
 ) {
     val track = controller.current
+    val playlistName = controller.currentPlaylistName?.takeIf { it.isNotBlank() }
     val tint = resolveTint(AppSettings.getTintId())
     val scheme = darkColorScheme(
         primary = Color.White,
@@ -67,31 +58,6 @@ fun WindowScope.PipMiniPlayer(
         onSurface = Color.White,
         onBackground = Color.White
     )
-
-    val lyrics by produceState<List<LyricLine>>(emptyList(), track?.id) {
-        value = if (track != null) {
-            withContext(Dispatchers.IO) { parseLyrics(Database.getLyrics(track.id)) }
-        } else {
-            emptyList()
-        }
-    }
-
-    var livePosMs by remember { mutableLongStateOf(controller.positionMs) }
-    LaunchedEffect(controller.isPlaying, track?.id) {
-        while (true) {
-            livePosMs = controller.precisePositionMs().toLong()
-            delay(80L)
-        }
-    }
-
-    val activeLyric = remember(lyrics, livePosMs, track?.lyricOffsetMs) {
-        if (lyrics.none { it.timed }) null
-        else {
-            val offset = track?.lyricOffsetMs ?: 0L
-            val idx = currentLyricIndex(lyrics, livePosMs - offset)
-            lyrics.getOrNull(idx)?.text?.takeIf { it.isNotBlank() }
-        }
-    }
 
     var dragStartMouse by remember { mutableStateOf<Point?>(null) }
     var dragStartWindow by remember { mutableStateOf<Point?>(null) }
@@ -151,13 +117,15 @@ fun WindowScope.PipMiniPlayer(
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.bodyMedium
                             )
-                            Text(
-                                activeLyric ?: track?.artist?.takeIf { it.isNotBlank() } ?: tr("Ожидание трека"),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (activeLyric != null) tint.swatch else Color.White.copy(alpha = 0.72f)
-                            )
+                            if (playlistName != null) {
+                                Text(
+                                    playlistName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.72f)
+                                )
+                            }
                         }
                         IconButton(onClick = onClosePip, modifier = Modifier.size(28.dp)) {
                             Icon(

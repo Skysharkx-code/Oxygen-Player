@@ -70,8 +70,8 @@ fun PlaylistsScreen(
     version: Int,
     shuffleEnabled: Boolean,
     onChanged: () -> Unit,
-    onPlay: (List<Track>, Int) -> Unit,
-    onPlayShuffled: (List<Track>) -> Unit
+    onPlay: (List<Track>, Int, String) -> Unit,
+    onPlayShuffled: (List<Track>, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
@@ -294,7 +294,7 @@ fun PlaylistsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Button(enabled = tracks.isNotEmpty(), onClick = { onPlay(tracks, 0) }) {
+                                Button(enabled = tracks.isNotEmpty(), onClick = { onPlay(tracks, 0, current.name) }) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text(tr("Играть плейлист"))
@@ -382,7 +382,7 @@ fun PlaylistsScreen(
                                 if (shuffleEnabled) {
                                     Button(
                                         enabled = tracks.isNotEmpty(),
-                                        onClick = { onPlayShuffled(tracks) }
+                                        onClick = { onPlayShuffled(tracks, current.name) }
                                     ) {
                                         Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -391,7 +391,7 @@ fun PlaylistsScreen(
                                 } else {
                                     OutlinedButton(
                                         enabled = tracks.isNotEmpty(),
-                                        onClick = { onPlayShuffled(tracks) }
+                                        onClick = { onPlayShuffled(tracks, current.name) }
                                     ) {
                                         Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -415,7 +415,7 @@ fun PlaylistsScreen(
                                         .animateItem()
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .clickable { onPlay(tracks, index) }
+                                        .clickable { onPlay(tracks, index, current.name) }
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

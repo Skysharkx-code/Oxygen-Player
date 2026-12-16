@@ -251,19 +251,19 @@ fun App(
         }
     }
 
-    fun play(list: List<Track>, index: Int) {
+    fun play(list: List<Track>, index: Int, playlistName: String? = null) {
         if (!vlcReady) {
             showVlcDialog = true
         } else {
-            controller.playQueue(list, index)
+            controller.playQueue(list, index, playlistName)
         }
     }
 
-    fun playShuffled(list: List<Track>) {
+    fun playShuffled(list: List<Track>, playlistName: String? = null) {
         if (!vlcReady) {
             showVlcDialog = true
         } else {
-            controller.playShuffled(list)
+            controller.playShuffled(list, playlistName)
         }
     }
 
@@ -392,8 +392,8 @@ fun App(
                             version = playlistsVersion,
                             shuffleEnabled = controller.shuffleEnabled,
                             onChanged = { playlistsVersion++ },
-                            onPlay = { list, index -> play(list, index) },
-                            onPlayShuffled = { list -> playShuffled(list) }
+                            onPlay = { list, index, playlistName -> play(list, index, playlistName) },
+                            onPlayShuffled = { list, playlistName -> playShuffled(list, playlistName) }
                         )
                         Section.STATS -> StatsScreen(
                             refreshKey = controller.current?.id,

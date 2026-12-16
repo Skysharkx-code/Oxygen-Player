@@ -32,6 +32,8 @@ class PlaybackController {
         private set
     var repeatOne by mutableStateOf(false)
         private set
+    var currentPlaylistName by mutableStateOf<String?>(null)
+        private set
 
     // Эквалайзер
     var eqEnabled by mutableStateOf(AppSettings.getEqEnabled())
@@ -171,16 +173,18 @@ class PlaybackController {
         repeatOne = !repeatOne
     }
 
-    fun playQueue(tracks: List<Track>, start: Int) {
+    fun playQueue(tracks: List<Track>, start: Int, playlistName: String? = null) {
         queue = tracks
+        currentPlaylistName = playlistName?.takeIf { it.isNotBlank() }
         playedHistory.clear()
         playAt(start)
     }
 
     /** Запускает очередь со случайного трека и включает режим случайного порядка воспроизведения. */
-    fun playShuffled(tracks: List<Track>) {
+    fun playShuffled(tracks: List<Track>, playlistName: String? = null) {
         if (tracks.isEmpty()) return
         queue = tracks
+        currentPlaylistName = playlistName?.takeIf { it.isNotBlank() }
         shuffleEnabled = true
         playedHistory.clear()
         playAt(tracks.indices.random())
@@ -289,6 +293,7 @@ class PlaybackController {
         isPlaying = false
         positionMs = 0
         updateAnchor(0L)
+        currentPlaylistName = null
     }
 
     /** Вызывается периодически: обновляет позицию ползунка, управляет кроссфейдом и накапливает секунды прослушивания. */

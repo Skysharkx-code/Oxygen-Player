@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.1] — 2026-12-16
+
+### Changed
+- **PiP Mini Player** (`PipMiniPlayer.kt`, `PlaybackController.kt`, `PlaylistsScreen.kt`): replaced synced lyrics line with the active playlist name (or blank space when playing outside a playlist).
+
+### Fixed
+- **PiP Cross-Workspace Dragging** (`PipMiniPlayer.kt`): switched to direct screen-coordinate window dragging so the floating mini player moves smoothly across workspaces.
+- **Build & Compilation** (`Main.kt`, `VlcPlayer.kt`): fixed window reference in F11 fullscreen handler and removed invalid equalizer release call.
+
 ## [1.1.0] — 2026-12-16
 
 ### Added
