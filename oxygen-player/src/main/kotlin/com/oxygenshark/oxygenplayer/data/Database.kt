@@ -24,9 +24,14 @@ object Database {
                         artist TEXT NOT NULL,
                         album TEXT NOT NULL,
                         durationMs INTEGER NOT NULL,
-                        coverPath TEXT
+                        coverPath TEXT,
+                        lyricOffsetMs INTEGER NOT NULL DEFAULT 0
                     )"""
                 )
+                try {
+                    s.executeUpdate("ALTER TABLE tracks ADD COLUMN lyricOffsetMs INTEGER NOT NULL DEFAULT 0")
+                } catch (_: Exception) {
+                }
                 s.executeUpdate(
                     "CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, coverPath TEXT)"
                 )
@@ -51,7 +56,6 @@ object Database {
                         listenedMs INTEGER NOT NULL DEFAULT 0
                     )"""
                 )
-                // Миграция для существующих баз: добавляем колонку listenedMs (NULL для старых записей, 0+ для новых).
                 try {
                     s.executeUpdate("ALTER TABLE plays ADD COLUMN listenedMs INTEGER")
                 } catch (_: Exception) {
@@ -64,7 +68,7 @@ object Database {
         }
     }
 
-    private val trackColumns = "id, path, title, artist, album, durationMs, coverPath"
+    private val trackColumns = "id, path, title, artist, album, durationMs, coverPath, COALESCE(lyricOffsetMs, 0)"
 
     private fun ResultSet.toTrack() = Track(
         id = getLong(1),
@@ -73,7 +77,8 @@ object Database {
         artist = getString(4),
         album = getString(5),
         durationMs = getLong(6),
-        coverPath = getString(7)
+        coverPath = getString(7),
+        lyricOffsetMs = getLong(8)
     )
 
     private fun exec(sql: String, vararg args: Any?) {
@@ -103,7 +108,7 @@ object Database {
     @Synchronized
     fun insertTrack(t: Track): Track? {
         val inserted = conn.prepareStatement(
-            "INSERT OR IGNORE INTO tracks(path, title, artist, album, durationMs, coverPath) VALUES(?,?,?,?,?,?)"
+            "INSERT OR IGNORE INTO tracks(path, title, artist, album, durationMs, coverPath, lyricOffsetMs) VALUES(?,?,?,?,?,?,?)"
         ).use { ps ->
             ps.setString(1, t.path)
             ps.setString(2, t.title)
@@ -111,6 +116,7 @@ object Database {
             ps.setString(4, t.album)
             ps.setLong(5, t.durationMs)
             ps.setString(6, t.coverPath)
+            ps.setLong(7, t.lyricOffsetMs)
             ps.executeUpdate()
         }
         if (inserted == 0) return null
@@ -130,6 +136,22 @@ object Database {
     fun updateTrack(id: Long, title: String, artist: String, coverPath: String?) {
         exec("UPDATE tracks SET title = ?, artist = ?, coverPath = ? WHERE id = ?", title, artist, coverPath, id)
     }
+
+    /** Сохраняет смещение синхронизированного текста для конкретного трека (в миллисекундах). */
+    @Synchronized
+    fun setTrackLyricOffset(id: Long, offsetMs: Long) {
+        exec("UPDATE tracks SET lyricOffsetMs = ? WHERE id = ?", offsetMs, id)
+    }
+
+    /** Множество ID треков, у которых сохранён непустой текст. */
+    @Synchronized
+    fun trackIdsWithLyrics(): Set<Long> =
+        query("SELECT trackId FROM lyrics WHERE LENGTH(TRIM(text)) > 0") { it.getLong(1) }.toSet()
+
+    /** Количество запусков по каждому trackId для сортировки библиотеки. */
+    @Synchronized
+    fun playCountsByTrack(): Map<Long, Long> =
+        query("SELECT trackId, COUNT(*) FROM plays GROUP BY trackId") { it.getLong(1) to it.getLong(2) }.toMap()
 
     /** Записывает запуск трека и возвращает id записи в plays для последующего учёта реальных секунд. */
     @Synchronized
@@ -160,12 +182,12 @@ object Database {
     fun topPlayed(limit: Int, sortByTime: Boolean = true): List<TrackStats> {
         val order = if (sortByTime) "totalMs DESC, plays DESC" else "plays DESC, totalMs DESC"
         return query(
-            "SELECT t.id, t.path, t.title, t.artist, t.album, t.durationMs, t.coverPath, " +
+            "SELECT t.id, t.path, t.title, t.artist, t.album, t.durationMs, t.coverPath, COALESCE(t.lyricOffsetMs, 0), " +
                 "COUNT(p.id) AS plays, " +
                 "COALESCE(SUM(CASE WHEN p.listenedMs IS NULL THEN t.durationMs ELSE p.listenedMs END), 0) AS totalMs " +
                 "FROM plays p JOIN tracks t ON t.id = p.trackId GROUP BY t.id ORDER BY $order LIMIT ?",
             limit
-        ) { rs -> TrackStats(rs.toTrack(), rs.getLong(8), rs.getLong(9)) }
+        ) { rs -> TrackStats(rs.toTrack(), rs.getLong(9), rs.getLong(10)) }
     }
 
     /** Текст песни с таймкодами. Пустая строка, если текста нет. */
@@ -216,7 +238,7 @@ object Database {
 
     @Synchronized
     fun playlistTracks(playlistId: Long): List<Track> = query(
-        """SELECT t.id, t.path, t.title, t.artist, t.album, t.durationMs, t.coverPath
+        """SELECT t.id, t.path, t.title, t.artist, t.album, t.durationMs, t.coverPath, COALESCE(t.lyricOffsetMs, 0)
            FROM playlist_tracks pt JOIN tracks t ON t.id = pt.trackId
            WHERE pt.playlistId = ? ORDER BY pt.position""",
         playlistId

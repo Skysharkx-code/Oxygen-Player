@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,11 +23,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oxygenshark.oxygenplayer.data.Database
+import com.oxygenshark.oxygenplayer.data.Exporter
 import com.oxygenshark.oxygenplayer.data.Importer
 import com.oxygenshark.oxygenplayer.data.Playlist
 import com.oxygenshark.oxygenplayer.data.Track
@@ -55,7 +60,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Экран плейлистов: слева список и создание, справа обложка, треки выбранного плейлиста и импорт в него. */
+private const val SMART_TOP_50_ID = -50L
+private const val SMART_TOP_100_ID = -100L
+
+/** Экран плейлистов: умные автоплейлисты (Топ-50, Топ-100), пользовательские плейлисты и экспорт в ZIP. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaylistsScreen(
     version: Int,
@@ -72,21 +81,39 @@ fun PlaylistsScreen(
     var importStatus by remember { mutableStateOf<String?>(null) }
     var addMenuOpen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(version) {
+    val top50Count by produceState(0, version) {
+        value = withContext(Dispatchers.IO) { Database.topPlayed(50, sortByTime = true).size }
+    }
+    val top100Count by produceState(0, version) {
+        value = withContext(Dispatchers.IO) { Database.topPlayed(100, sortByTime = true).size }
+    }
+
+    val smartPlaylists = remember(top50Count, top100Count, Lang.code) {
+        listOf(
+            Playlist(SMART_TOP_50_ID, tr("Топ-50"), top50Count, null),
+            Playlist(SMART_TOP_100_ID, tr("Топ-100"), top100Count, null)
+        )
+    }
+
+    LaunchedEffect(version, smartPlaylists) {
         playlists = withContext(Dispatchers.IO) { Database.playlists() }
-        selected = selected?.let { s -> playlists.firstOrNull { it.id == s.id } }
+        selected = selected?.let { s ->
+            smartPlaylists.firstOrNull { it.id == s.id } ?: playlists.firstOrNull { it.id == s.id }
+        }
     }
 
     val tracks by produceState<List<Track>>(emptyList(), selected?.id, version) {
-        value = selected?.let { p -> withContext(Dispatchers.IO) { Database.playlistTracks(p.id) } } ?: emptyList()
+        value = when (val id = selected?.id) {
+            null -> emptyList()
+            SMART_TOP_50_ID -> withContext(Dispatchers.IO) { Database.topPlayed(50, sortByTime = true).map { it.track } }
+            SMART_TOP_100_ID -> withContext(Dispatchers.IO) { Database.topPlayed(100, sortByTime = true).map { it.track } }
+            else -> withContext(Dispatchers.IO) { Database.playlistTracks(id) }
+        }
     }
 
-    /**
-     * Импорт сразу в выбранный плейлист. Добавляются новые треки и уже существующие в библиотеке,
-     * если их имя файла совпадает с выбранным. names — имена выбранных файлов (для ZIP пусто).
-     */
     fun importIntoSelected(names: Set<String>, action: () -> Any?) {
         val playlist = selected ?: return
+        if (playlist.id < 0L) return
         scope.launch {
             importing = true
             importStatus = tr("Импорт в плейлист…")
@@ -136,6 +163,52 @@ fun PlaylistsScreen(
                         }
                     ) { Text(tr("Создать")) }
                 }
+
+                // Умные автоплейлисты: Топ-50 и Топ-100
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    smartPlaylists.forEach { sp ->
+                        val isSelected = sp.id == selected?.id
+                        val rowBackground by animateColorAsState(
+                            if (isSelected) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f),
+                            animationSpec = tween(250),
+                            label = "smart-bg"
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(rowBackground)
+                                .clickable {
+                                    selected = sp
+                                    importStatus = null
+                                }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = LocalTint.current.swatch,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                sp.name,
+                                Modifier.weight(1f).padding(horizontal = 10.dp),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${sp.count}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(playlists, key = { it.id }) { playlist ->
                         val isSelected = playlist.id == selected?.id
@@ -150,7 +223,10 @@ fun PlaylistsScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(rowBackground)
-                                .clickable { selected = playlist }
+                                .clickable {
+                                    selected = playlist
+                                    importStatus = null
+                                }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -179,8 +255,26 @@ fun PlaylistsScreen(
                         color = Color.White.copy(alpha = 0.7f)
                     )
                 } else {
+                    val isSmart = current.id < 0L
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        CoverImage(current.coverPath, size = 96.dp, corner = 18.dp)
+                        if (isSmart) {
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(LocalTint.current.swatch.copy(alpha = 0.25f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = LocalTint.current.swatch,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                            }
+                        } else {
+                            CoverImage(current.coverPath, size = 96.dp, corner = 18.dp)
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 current.name,
@@ -189,66 +283,100 @@ fun PlaylistsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isSmart) {
+                                Text(
+                                    tr("Умный автоплейлист на основе времени прослушивания"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.7f)
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Button(enabled = tracks.isNotEmpty(), onClick = { onPlay(tracks, 0) }) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text(tr("Играть плейлист"))
                                 }
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        val path = withContext(Dispatchers.IO) { pickAndStoreCover(allowGif = true) }
-                                        if (path != null) {
-                                            withContext(Dispatchers.IO) { Database.setPlaylistCover(current.id, path) }
-                                            onChanged()
+                                OutlinedButton(
+                                    enabled = tracks.isNotEmpty(),
+                                    onClick = {
+                                        val target = chooseSaveZipFile()
+                                        if (target != null) {
+                                            scope.launch {
+                                                importStatus = tr("Экспорт в ZIP…")
+                                                val result = withContext(Dispatchers.IO) {
+                                                    runCatching { Exporter.exportToZip(tracks, target, numbered = true) }
+                                                }
+                                                importStatus = result.fold(
+                                                    onSuccess = { tr("Экспортировано треков: ") + it },
+                                                    onFailure = { tr("Ошибка экспорта: ") + it.message }
+                                                )
+                                            }
                                         }
                                     }
-                                }) { Text(tr("Сменить обложку")) }
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) { Database.deletePlaylist(current.id) }
-                                        selected = null
-                                        onChanged()
-                                    }
-                                }) { Text(tr("Удалить")) }
+                                ) {
+                                    Text(tr("Экспорт в ZIP"))
+                                }
+                                if (!isSmart) {
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            val path = withContext(Dispatchers.IO) { pickAndStoreCover(allowGif = true) }
+                                            if (path != null) {
+                                                withContext(Dispatchers.IO) { Database.setPlaylistCover(current.id, path) }
+                                                onChanged()
+                                            }
+                                        }
+                                    }) { Text(tr("Сменить обложку")) }
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { Database.deletePlaylist(current.id) }
+                                            selected = null
+                                            onChanged()
+                                        }
+                                    }) { Text(tr("Удалить")) }
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box {
-                                    OutlinedButton(enabled = !importing, onClick = { addMenuOpen = true }) {
-                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(tr("Добавить"))
-                                    }
-                                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Добавить файлы")) },
-                                            onClick = {
-                                                addMenuOpen = false
-                                                val files = chooseFiles(multi = true, filter = AUDIO_FILTER)
-                                                if (files.isNotEmpty()) {
-                                                    importIntoSelected(files.map { it.name }.toSet()) { Importer.importPaths(files) }
+                                if (!isSmart) {
+                                    Box {
+                                        OutlinedButton(enabled = !importing, onClick = { addMenuOpen = true }) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(tr("Добавить"))
+                                        }
+                                        DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text(tr("Добавить файлы")) },
+                                                onClick = {
+                                                    addMenuOpen = false
+                                                    val files = chooseFiles(multi = true, filter = AUDIO_FILTER)
+                                                    if (files.isNotEmpty()) {
+                                                        importIntoSelected(files.map { it.name }.toSet()) { Importer.importPaths(files) }
+                                                    }
                                                 }
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Добавить папку")) },
-                                            onClick = {
-                                                addMenuOpen = false
-                                                val dirs = chooseFiles(dirs = true)
-                                                if (dirs.isNotEmpty()) {
-                                                    val names = dirs.flatMap { d -> d.walkTopDown().filter { it.isFile }.map { it.name }.toList() }
-                                                    importIntoSelected(names.toSet()) { Importer.importPaths(dirs) }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(tr("Добавить папку")) },
+                                                onClick = {
+                                                    addMenuOpen = false
+                                                    val dirs = chooseFiles(dirs = true)
+                                                    if (dirs.isNotEmpty()) {
+                                                        val names = dirs.flatMap { d -> d.walkTopDown().filter { it.isFile }.map { it.name }.toList() }
+                                                        importIntoSelected(names.toSet()) { Importer.importPaths(dirs) }
+                                                    }
                                                 }
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(tr("Добавить ZIP-архив")) },
-                                            onClick = {
-                                                addMenuOpen = false
-                                                val zip = chooseFiles(filter = ZIP_FILTER).firstOrNull()
-                                                if (zip != null) importIntoSelected(emptySet()) { Importer.importZip(zip) }
-                                            }
-                                        )
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(tr("Добавить ZIP-архив")) },
+                                                onClick = {
+                                                    addMenuOpen = false
+                                                    val zip = chooseFiles(filter = ZIP_FILTER).firstOrNull()
+                                                    if (zip != null) importIntoSelected(emptySet()) { Importer.importZip(zip) }
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                                 if (shuffleEnabled) {

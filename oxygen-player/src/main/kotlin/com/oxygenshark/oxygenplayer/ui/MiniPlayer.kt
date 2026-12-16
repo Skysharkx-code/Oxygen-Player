@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -34,10 +36,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oxygenshark.oxygenplayer.playback.PlaybackController
 
-/** Мини-панель над вкладками: текущий трек, управление, прогресс и громкость. Клик по названию открывает полный плеер. */
+/** Мини-панель над вкладками: текущий трек, управление, эквалайзер, режим PiP и громкость. */
 @Composable
-fun MiniPlayer(controller: PlaybackController, onOpen: () -> Unit = {}) {
-    // Состояние перетаскивания ползунка: пока тянем, позиция не сбрасывается из плеера.
+fun MiniPlayer(
+    controller: PlaybackController,
+    onOpen: () -> Unit = {},
+    onOpenEq: () -> Unit = {},
+    onTogglePip: () -> Unit = {}
+) {
     var dragMs by remember { mutableStateOf<Float?>(null) }
     val track = controller.current ?: return
     val duration = controller.durationMs.coerceAtLeast(1L).toFloat()
@@ -62,6 +68,20 @@ fun MiniPlayer(controller: PlaybackController, onOpen: () -> Unit = {}) {
                             color = Color.White.copy(alpha = 0.7f)
                         )
                     }
+                }
+                IconButton(onClick = onOpenEq) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = tr("Эквалайзер"),
+                        tint = if (controller.eqEnabled) LocalTint.current.swatch else Color.White.copy(alpha = 0.55f)
+                    )
+                }
+                IconButton(onClick = onTogglePip) {
+                    Icon(
+                        Icons.Rounded.PictureInPictureAlt,
+                        contentDescription = tr("Мини-окно поверх всех окон"),
+                        tint = Color.White.copy(alpha = 0.75f)
+                    )
                 }
                 IconButton(onClick = { controller.toggleShuffle() }) {
                     Icon(

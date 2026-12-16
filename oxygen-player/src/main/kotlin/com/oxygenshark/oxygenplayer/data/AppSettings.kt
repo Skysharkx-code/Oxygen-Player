@@ -88,6 +88,58 @@ object AppSettings {
         prefs.flush()
     }
 
+    /** 10-полосный графический эквалайзер. */
+    fun getEqEnabled(): Boolean = prefs.getBoolean(KEY_EQ_ENABLED, false)
+
+    fun setEqEnabled(on: Boolean) {
+        prefs.putBoolean(KEY_EQ_ENABLED, on)
+        prefs.flush()
+    }
+
+    fun getEqPreset(): String = prefs.get(KEY_EQ_PRESET, "flat")
+
+    fun setEqPreset(preset: String) {
+        prefs.put(KEY_EQ_PRESET, preset)
+        prefs.flush()
+    }
+
+    fun getEqPreamp(): Float = prefs.getFloat(KEY_EQ_PREAMP, 0f).coerceIn(-12f, 12f)
+
+    fun setEqPreamp(db: Float) {
+        prefs.putFloat(KEY_EQ_PREAMP, db.coerceIn(-12f, 12f))
+        prefs.flush()
+    }
+
+    fun getEqBands(): FloatArray {
+        val raw = prefs.get(KEY_EQ_BANDS, "")
+        val parsed = raw.split(',').mapNotNull { it.trim().toFloatOrNull()?.coerceIn(-12f, 12f) }
+        return if (parsed.size == 10) parsed.toFloatArray() else FloatArray(10)
+    }
+
+    fun setEqBands(bands: FloatArray) {
+        val serialized = (0 until 10).joinToString(",") { idx ->
+            (bands.getOrElse(idx) { 0f }.coerceIn(-12f, 12f)).toString()
+        }
+        prefs.put(KEY_EQ_BANDS, serialized)
+        prefs.flush()
+    }
+
+    /** Длительность плавного кроссфейда (0 = выкл, 2..8 секунд). */
+    fun getCrossfadeSec(): Int = prefs.getInt(KEY_CROSSFADE_SEC, 0).coerceIn(0, 8)
+
+    fun setCrossfadeSec(sec: Int) {
+        prefs.putInt(KEY_CROSSFADE_SEC, sec.coerceIn(0, 8))
+        prefs.flush()
+    }
+
+    /** Автоматическая нормализация громкости между треками. */
+    fun getNormalizeVolume(): Boolean = prefs.getBoolean(KEY_NORMALIZE_VOL, false)
+
+    fun setNormalizeVolume(on: Boolean) {
+        prefs.putBoolean(KEY_NORMALIZE_VOL, on)
+        prefs.flush()
+    }
+
     val FPS_OPTIONS = listOf(60, 90, 120, 144, 165, 240)
 
     private const val KEY_FPS_LIMIT = "fps_limit"
@@ -98,4 +150,10 @@ object AppSettings {
     private const val KEY_LANG = "lang"
     private const val KEY_TINT = "tint"
     private const val KEY_WALLPAPER = "wallpaper"
+    private const val KEY_EQ_ENABLED = "eq_enabled"
+    private const val KEY_EQ_PRESET = "eq_preset"
+    private const val KEY_EQ_PREAMP = "eq_preamp"
+    private const val KEY_EQ_BANDS = "eq_bands"
+    private const val KEY_CROSSFADE_SEC = "crossfade_sec"
+    private const val KEY_NORMALIZE_VOL = "normalize_vol"
 }

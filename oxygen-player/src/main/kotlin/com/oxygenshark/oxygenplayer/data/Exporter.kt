@@ -9,26 +9,32 @@ import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.images.ArtworkFactory
 
-/** Экспорт треков библиотеки в ZIP с вшитыми метаданными, обложками и текстами песен. */
+/** Экспорт треков библиотеки или плейлиста в ZIP с вшитыми метаданными, обложками и текстами песен. */
 object Exporter {
     private val STATIC_IMAGE_EXT = setOf("jpg", "jpeg", "png", "bmp")
 
-    fun exportToZip(tracks: List<Track>, targetZip: File): Int {
+    fun exportToZip(tracks: List<Track>, targetZip: File, numbered: Boolean = false): Int {
         if (tracks.isEmpty()) return 0
 
         val tempDir = Files.createTempDirectory("oxygen-export-${UUID.randomUUID()}").toFile()
         val usedNames = mutableSetOf<String>()
         var exportedCount = 0
+        val padWidth = if (tracks.size >= 100) 3 else 2
 
         try {
             targetZip.outputStream().buffered().use { rawOut ->
                 ZipOutputStream(rawOut).use { zip ->
-                    for (track in tracks) {
+                    for ((idx, track) in tracks.withIndex()) {
                         val sourceFile = File(track.path)
                         if (!sourceFile.exists() || !sourceFile.isFile) continue
 
                         val ext = sourceFile.extension.lowercase()
-                        val rawBaseName = buildBaseName(track)
+                        val rawBaseName = if (numbered) {
+                            val prefix = (idx + 1).toString().padStart(padWidth, '0')
+                            "$prefix - ${buildBaseName(track)}"
+                        } else {
+                            buildBaseName(track)
+                        }
                         val uniqueBase = makeUniqueBaseName(rawBaseName, ext, usedNames)
 
                         val tempAudio = File(tempDir, "$uniqueBase.$ext")

@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.0] — 2026-12-16
+
+### Added
+- **Playlist ZIP Export** (`PlaylistsScreen.kt`, `Exporter.kt`): export individual playlists (including Smart Playlists) to numbered ZIP archives with embedded tags, covers, and `.lrc`/`.txt` files.
+- **10-Band Graphic Equalizer** (`EqualizerDialog.kt`, `VlcPlayer.kt`, `PlaybackController.kt`): hardware libVLC equalizer (60 Hz – 16 kHz) with presets (*Flat*, *Bass Boost*, *Eurobeat*, *Vocal*, *Rock*, *Custom*) and preamp control.
+- **Smooth Crossfade & Volume Normalization** (`PlaybackController.kt`, `VlcPlayer.kt`, `AudioBeatAnalyzer.kt`): configurable 2–8s crossfade transitions and RMS-based track loudness leveling.
+- **Always-on-Top PiP Mini Player** (`PipMiniPlayer.kt`, `Main.kt`): draggable compact floating window with live synced lyrics and playback controls.
+- **Smart Playlists** (`PlaylistsScreen.kt`): dynamic **Top 50** and **Top 100** playlists powered by listening time statistics.
+- **Library Filters & Sorting** (`LibraryScreen.kt`): instant filtering (*All*, *No cover*, *No lyrics*) and sorting (*Default*, *By title*, *By plays*, *By duration*).
+- **Per-Track Lyrics Offset (±0.1s)** (`FullPlayer.kt`, `Database.kt`): fine-tune synced lyric timing per track and click any synced or plain lyric line to seek.
+
+### Changed
+- Updated application icon to the winter edition artwork (`512x512` PNG).
+
+### Fixed
+- **F11 Fullscreen Exit** (`Main.kt`): synchronized Compose window placement with AWT `Frame` state so exiting fullscreen restores the normal window on the first key press.
+
 ## [1.0.3] — 2026-12-16
 
 ### Fixed

@@ -1,5 +1,10 @@
 package com.oxygenshark.oxygenplayer
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -7,12 +12,15 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.application
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.oxygenshark.oxygenplayer.data.AppSettings
+import com.oxygenshark.oxygenplayer.playback.PlaybackController
 import com.oxygenshark.oxygenplayer.ui.App
+import com.oxygenshark.oxygenplayer.ui.PipMiniPlayer
+import java.awt.Frame
 
 fun main() {
     // До создания окна: WM_CLASS и ярлык/иконка для GNOME (см. DesktopIntegration.kt).
@@ -31,18 +39,34 @@ fun main() {
     }
     application {
         val windowState = rememberWindowState(size = DpSize(1100.dp, 720.dp))
+        val controller = remember { PlaybackController() }
+        var isFullscreen by remember { mutableStateOf(false) }
+        var pipOpen by remember { mutableStateOf(false) }
+
+        DisposableEffect(Unit) {
+            onDispose { controller.release() }
+        }
+
         Window(
             onCloseRequest = ::exitApplication,
             title = "Oxygen Player",
             icon = painterResource("oxygen-player.png"),
             state = windowState,
-            // F11 переключает полноэкранный режим окна.
+            // Надёжное переключение F11: синхронизирует состояние Compose и AWT Frame,
+            // чтобы выход из полноэкранного режима срабатывал с первого нажатия.
             onPreviewKeyEvent = { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.F11) {
-                    windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
-                        WindowPlacement.Floating
+                    val entering = !isFullscreen
+                    isFullscreen = entering
+                    if (entering) {
+                        windowState.placement = WindowPlacement.Fullscreen
                     } else {
-                        WindowPlacement.Fullscreen
+                        windowState.placement = WindowPlacement.Floating
+                        (this.window as? Frame)?.let { frame ->
+                            if ((frame.extendedState and Frame.MAXIMIZED_BOTH) != 0) {
+                                frame.extendedState = Frame.NORMAL
+                            }
+                        }
                     }
                     true
                 } else {
@@ -50,7 +74,30 @@ fun main() {
                 }
             }
         ) {
-            App(isWindowFocused = !windowState.isMinimized)
+            App(
+                controller = controller,
+                isWindowFocused = !windowState.isMinimized,
+                onTogglePip = { pipOpen = !pipOpen }
+            )
+        }
+
+        if (pipOpen) {
+            val pipState = rememberWindowState(size = DpSize(380.dp, 138.dp))
+            Window(
+                onCloseRequest = { pipOpen = false },
+                title = "Oxygen Player Mini",
+                icon = painterResource("oxygen-player.png"),
+                state = pipState,
+                alwaysOnTop = true,
+                undecorated = true,
+                transparent = true,
+                resizable = false
+            ) {
+                PipMiniPlayer(
+                    controller = controller,
+                    onClosePip = { pipOpen = false }
+                )
+            }
         }
     }
 }

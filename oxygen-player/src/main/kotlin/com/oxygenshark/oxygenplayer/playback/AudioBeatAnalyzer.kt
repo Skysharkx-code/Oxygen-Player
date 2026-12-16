@@ -34,7 +34,17 @@ object AudioBeatAnalyzer {
         var beats: FloatArray = FloatArray(0)
 
         @Volatile
+        var rmsLoudness: Float = 0.16f
+
+        @Volatile
         var ready: Boolean = false
+
+        /** Коэффициент выравнивания громкости относительно целевого уровня RMS 0.16. */
+        fun recommendedGain(): Float {
+            val rms = rmsLoudness
+            if (rms <= 0.005f) return 1.0f
+            return (0.16f / rms).coerceIn(0.55f, 1.25f)
+        }
 
         fun sample(posMs: Double, outBands: FloatArray): Float {
             val f = frames
@@ -172,6 +182,8 @@ object AudioBeatAnalyzer {
         var beatEnvelope = 0f
         var beatCooldownFrames = 0
         val smoothedBands = FloatArray(BANDS) { 0.04f }
+        var sumSq = 0.0
+        var totalSamples = 0L
 
         var pendingByte: Int? = null
 
@@ -201,6 +213,8 @@ object AudioBeatAnalyzer {
                 val hi = byteBuf[idx + 1].toInt()
                 idx += 2
                 val sample = ((hi shl 8) or lo).toShort() / 32768f
+                sumSq += sample * sample
+                totalSamples++
 
                 if (ringFill < FFT_SIZE) {
                     ring[ringFill++] = sample
@@ -306,6 +320,9 @@ object AudioBeatAnalyzer {
             }
         }
 
+        if (totalSamples > 0L) {
+            target.rmsLoudness = sqrt(sumSq / totalSamples.toDouble()).toFloat()
+        }
         if (frameList.isNotEmpty()) {
             target.frames = frameList.toTypedArray()
             target.beats = beatList.toFloatArray()

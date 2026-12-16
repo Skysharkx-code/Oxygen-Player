@@ -8,5 +8,6 @@ data class Track(
     val artist: String,
     val album: String,
     val durationMs: Long,
-    val coverPath: String?
+    val coverPath: String?,
+    val lyricOffsetMs: Long = 0L
 )

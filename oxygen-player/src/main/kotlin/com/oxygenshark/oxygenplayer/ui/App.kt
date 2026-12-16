@@ -146,7 +146,11 @@ private enum class Section(val title: String, val icon: ImageVector) {
 }
 
 @Composable
-fun App(isWindowFocused: Boolean = true) {
+fun App(
+    controller: PlaybackController = remember { PlaybackController() },
+    isWindowFocused: Boolean = true,
+    onTogglePip: () -> Unit = {}
+) {
     var tintId by remember { mutableStateOf(AppSettings.getTintId()) }
     var wallpaper by remember { mutableStateOf(Wallpaper.decode(AppSettings.getWallpaper())) }
 
@@ -160,11 +164,10 @@ fun App(isWindowFocused: Boolean = true) {
     var showVlcDialog by remember { mutableStateOf(!vlcReady) }
 
     var showFullPlayer by remember { mutableStateOf(false) }
+    var showEqDialog by remember { mutableStateOf(false) }
     var playlistTarget by remember { mutableStateOf<Track?>(null) }
     var editTarget by remember { mutableStateOf<Track?>(null) }
     var playlistsVersion by remember { mutableStateOf(0) }
-
-    val controller = remember { PlaybackController() }
 
     // Кнопки из панели GNOME (MPRIS) приходят сюда и управляют тем же плеером.
     val mpris = remember {
@@ -187,9 +190,7 @@ fun App(isWindowFocused: Boolean = true) {
     var appVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appVisible = true }
 
-    DisposableEffect(Unit) {
-        onDispose { controller.release() }
-    }
+
 
     // Загрузка библиотеки и обновление позиции плеера раз в 250 мс.
     LaunchedEffect(Unit) {
@@ -282,7 +283,7 @@ fun App(isWindowFocused: Boolean = true) {
     // Горячие клавиши: работают только когда фокус на корневом контейнере, а не внутри поля ввода или диалога.
     val rootFocus = remember { FocusRequester() }
     var rootFocused by remember { mutableStateOf(true) }
-    val hasModalOpen = showVlcDialog || playlistTarget != null || editTarget != null
+    val hasModalOpen = showVlcDialog || showEqDialog || playlistTarget != null || editTarget != null
     LaunchedEffect(hasModalOpen) {
         if (!hasModalOpen) rootFocus.requestFocus()
     }
@@ -400,9 +401,11 @@ fun App(isWindowFocused: Boolean = true) {
                             onPlay = { list, index -> play(list, index) }
                         )
                         Section.SETTINGS -> SettingsScreen(
+                            controller = controller,
                             currentTint = tint,
                             tintId = tintId,
                             wallpaper = wallpaper,
+                            onOpenEq = { showEqDialog = true },
                             onTint = { newId ->
                                 tintId = newId
                                 AppSettings.setTintId(newId)
@@ -420,7 +423,12 @@ fun App(isWindowFocused: Boolean = true) {
                     enter = fadeIn(tween(250)) + expandVertically(tween(250)),
                     exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
                 ) {
-                    MiniPlayer(controller, onOpen = { showFullPlayer = true })
+                    MiniPlayer(
+                        controller = controller,
+                        onOpen = { showFullPlayer = true },
+                        onOpenEq = { showEqDialog = true },
+                        onTogglePip = onTogglePip
+                    )
                 }
 
                 }
@@ -447,7 +455,9 @@ fun App(isWindowFocused: Boolean = true) {
                     controller = controller,
                     onClose = { showFullPlayer = false },
                     onAddToPlaylist = { playlistTarget = it },
-                    onEdit = { editTarget = it }
+                    onEdit = { editTarget = it },
+                    onOpenEq = { showEqDialog = true },
+                    onTogglePip = onTogglePip
                 )
             }
 
@@ -471,6 +481,13 @@ fun App(isWindowFocused: Boolean = true) {
                         saveTrack(updated, lyricsText)
                     },
                     onDismiss = { editTarget = null }
+                )
+            }
+
+            if (showEqDialog) {
+                EqualizerDialog(
+                    controller = controller,
+                    onDismiss = { showEqDialog = false }
                 )
             }
         }
@@ -617,9 +634,11 @@ private fun HomeScreen() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsScreen(
+    controller: PlaybackController,
     currentTint: Tint,
     tintId: String,
     wallpaper: Wallpaper,
+    onOpenEq: () -> Unit,
     onTint: (String) -> Unit,
     onWallpaper: (Wallpaper) -> Unit
 ) {
@@ -719,6 +738,35 @@ private fun SettingsScreen(
 
             Spacer(Modifier.height(4.dp))
             AppearanceSection(tintId = tintId, onTint = onTint)
+
+            Spacer(Modifier.height(4.dp))
+            Text(tr("Звук"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onOpenEq) {
+                    Text(if (controller.eqEnabled) "${tr("Эквалайзер")} (${tr("Вкл")})" else tr("Эквалайзер"))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Switch(
+                    checked = controller.normalizeVolume,
+                    onCheckedChange = { controller.updateNormalizeVolume(it) }
+                )
+                Text(tr("Нормализация громкости"), color = Color.White.copy(alpha = 0.85f))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val cf = controller.crossfadeSec
+                Text(
+                    "${tr("Плавный кроссфейд")}: ${if (cf == 0) tr("Выкл") else "$cf ${tr("с")}"}",
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                androidx.compose.material3.Slider(
+                    value = cf.toFloat(),
+                    onValueChange = { controller.updateCrossfade(it.toInt()) },
+                    valueRange = 0f..8f,
+                    steps = 7
+                )
+            }
 
             Spacer(Modifier.height(4.dp))
             Text(tr("Язык"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

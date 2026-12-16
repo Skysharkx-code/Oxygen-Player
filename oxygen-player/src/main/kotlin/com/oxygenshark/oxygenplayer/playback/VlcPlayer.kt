@@ -1,55 +1,140 @@
 package com.oxygenshark.oxygenplayer.playback
 
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
+import uk.co.caprica.vlcj.player.base.Equalizer
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
 
-/** Тонкая обёртка над VLCj: только звук, без окна с видео. */
+/** Обёртка над VLCj: воспроизведение звука, 10-полосный эквалайзер и второй канал для кроссфейда. */
 class VlcPlayer(
-    onFinished: () -> Unit,
-    onTimeChanged: (Long) -> Unit = {}
+    private val onFinished: () -> Unit,
+    private val onTimeChanged: (Long) -> Unit = {}
 ) {
     private val factory = MediaPlayerFactory("--no-video", "--quiet")
-    private val mp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
+    private var primaryMp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
+    private var secondaryMp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
+    private var equalizer: Equalizer? = null
+    private var isCrossfading = false
 
     init {
-        mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+        attachListener(primaryMp)
+        attachListener(secondaryMp)
+    }
+
+    private fun attachListener(player: MediaPlayer) {
+        player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun finished(mediaPlayer: MediaPlayer) {
-                onFinished()
+                if (mediaPlayer === primaryMp && !isCrossfading) {
+                    onFinished()
+                }
             }
 
             override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
-                if (newTime >= 0L) onTimeChanged(newTime)
+                if (newTime >= 0L) {
+                    if (!isCrossfading && mediaPlayer === primaryMp) {
+                        onTimeChanged(newTime)
+                    } else if (isCrossfading && mediaPlayer === secondaryMp) {
+                        onTimeChanged(newTime)
+                    }
+                }
             }
         })
     }
 
+    fun applyEqualizer(enabled: Boolean, preamp: Float, bands: FloatArray) {
+        runCatching {
+            if (!enabled) {
+                primaryMp.audio().setEqualizer(null)
+                secondaryMp.audio().setEqualizer(null)
+                return
+            }
+            val eq = equalizer ?: factory.equalizer().newEqualizer().also { equalizer = it }
+            eq.setPreamp(preamp.coerceIn(-20f, 20f))
+            for (i in 0 until 10) {
+                eq.setAmp(i, bands.getOrElse(i) { 0f }.coerceIn(-20f, 20f))
+            }
+            primaryMp.audio().setEqualizer(eq)
+            secondaryMp.audio().setEqualizer(eq)
+        }
+    }
+
     fun play(path: String) {
-        mp.media().play(path)
+        cancelCrossfade()
+        primaryMp.media().play(path)
     }
 
     fun pause(paused: Boolean) {
-        mp.controls().setPause(paused)
+        primaryMp.controls().setPause(paused)
+        if (isCrossfading) {
+            secondaryMp.controls().setPause(paused)
+        }
     }
 
     fun stop() {
-        mp.controls().stop()
+        cancelCrossfade()
+        primaryMp.controls().stop()
     }
 
     fun seek(ms: Long) {
-        mp.controls().setTime(ms)
+        if (isCrossfading) {
+            completeCrossfade()
+        }
+        primaryMp.controls().setTime(ms)
     }
 
     fun setVolume(percent: Int) {
-        mp.audio().setVolume(percent.coerceIn(0, 100))
+        val clamped = percent.coerceIn(0, 100)
+        if (!isCrossfading) {
+            primaryMp.audio().setVolume(clamped)
+        }
     }
 
-    val positionMs: Long get() = mp.status().time()
-    val durationMs: Long get() = mp.status().length()
-    fun isPlaying(): Boolean = mp.status().isPlaying()
+    /** Запускает следующий трек во втором канале с нулевой громкостью для плавного кроссфейда. */
+    fun startCrossfade(nextPath: String, initialPercent: Int) {
+        isCrossfading = true
+        secondaryMp.controls().stop()
+        secondaryMp.media().play(nextPath)
+        secondaryMp.audio().setVolume(initialPercent.coerceIn(0, 100))
+    }
+
+    /** Обновляет баланс громкости между уходящим и входящим треками. */
+    fun setCrossfadeVolumes(outgoingPercent: Int, incomingPercent: Int) {
+        if (!isCrossfading) return
+        primaryMp.audio().setVolume(outgoingPercent.coerceIn(0, 100))
+        secondaryMp.audio().setVolume(incomingPercent.coerceIn(0, 100))
+    }
+
+    /** Завершает кроссфейд: останавливает старый трек и делает новый основным. */
+    fun completeCrossfade() {
+        if (!isCrossfading) return
+        isCrossfading = false
+        primaryMp.controls().stop()
+        val oldPrimary = primaryMp
+        primaryMp = secondaryMp
+        secondaryMp = oldPrimary
+    }
+
+    /** Отменяет незавершённый кроссфейд (например, при ручном переключении трека). */
+    fun cancelCrossfade() {
+        if (!isCrossfading) return
+        isCrossfading = false
+        secondaryMp.controls().stop()
+    }
+
+    val positionMs: Long
+        get() = if (isCrossfading) secondaryMp.status().time() else primaryMp.status().time()
+
+    val durationMs: Long
+        get() = if (isCrossfading) secondaryMp.status().length() else primaryMp.status().length()
+
+    fun isPlaying(): Boolean =
+        if (isCrossfading) secondaryMp.status().isPlaying() else primaryMp.status().isPlaying()
 
     fun release() {
-        mp.release()
+        runCatching { equalizer?.release() }
+        equalizer = null
+        primaryMp.release()
+        secondaryMp.release()
         factory.release()
     }
 }

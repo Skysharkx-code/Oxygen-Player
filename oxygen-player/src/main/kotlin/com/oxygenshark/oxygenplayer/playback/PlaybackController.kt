@@ -1,15 +1,17 @@
 package com.oxygenshark.oxygenplayer.playback
 
-import com.oxygenshark.oxygenplayer.data.Database
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oxygenshark.oxygenplayer.data.AppSettings
+import com.oxygenshark.oxygenplayer.data.Database
 import com.oxygenshark.oxygenplayer.data.Track
 import javax.swing.SwingUtilities
+import kotlin.math.roundToInt
 
 /**
- * Состояние воспроизведения для интерфейса: очередь, текущий трек, позиция и громкость.
- * Учитывает точное время (в миллисекундах), сколько фактически играл каждый трек.
+ * Состояние воспроизведения для интерфейса: очередь, текущий трек, позиция, громкость,
+ * 10-полосный эквалайзер, плавный кроссфейд и нормализация громкости.
  */
 class PlaybackController {
     var queue by mutableStateOf<List<Track>>(emptyList())
@@ -29,6 +31,22 @@ class PlaybackController {
     var shuffleEnabled by mutableStateOf(false)
         private set
     var repeatOne by mutableStateOf(false)
+        private set
+
+    // Эквалайзер
+    var eqEnabled by mutableStateOf(AppSettings.getEqEnabled())
+        private set
+    var eqPreset by mutableStateOf(AppSettings.getEqPreset())
+        private set
+    var eqPreamp by mutableStateOf(AppSettings.getEqPreamp())
+        private set
+    var eqBands by mutableStateOf(AppSettings.getEqBands().toList())
+        private set
+
+    // Кроссфейд и нормализация
+    var crossfadeSec by mutableStateOf(AppSettings.getCrossfadeSec())
+        private set
+    var normalizeVolume by mutableStateOf(AppSettings.getNormalizeVolume())
         private set
 
     @Volatile
@@ -59,7 +77,62 @@ class PlaybackController {
     private var lastTickMonoMs: Long = 0L
     private var lastFlushedMs: Long = 0L
 
+    private var trackGainMultiplier: Float = 1.0f
+    private var crossfading: Boolean = false
+    private var crossfadeStartMonoMs: Long = 0L
+    private var crossfadeDurationMs: Long = 0L
+
     val current: Track? get() = queue.getOrNull(index)
+
+    private fun effectiveVolume(rawPercent: Int = volume): Int {
+        val base = rawPercent.coerceIn(0, 100)
+        if (!normalizeVolume) return base
+        return (base * trackGainMultiplier).roundToInt().coerceIn(0, 100)
+    }
+
+    private fun refreshTrackGain(path: String) {
+        val cached = AudioBeatAnalyzer.getCached(path)
+        trackGainMultiplier = cached?.recommendedGain() ?: 1.0f
+        if (!crossfading) {
+            vlc?.setVolume(effectiveVolume())
+        }
+    }
+
+    fun updateEqualizer(
+        enabled: Boolean = eqEnabled,
+        preset: String = eqPreset,
+        preamp: Float = eqPreamp,
+        bands: List<Float> = eqBands
+    ) {
+        val normalizedBands = (0 until 10).map { i -> bands.getOrElse(i) { 0f }.coerceIn(-12f, 12f) }
+        val clampedPreamp = preamp.coerceIn(-12f, 12f)
+        eqEnabled = enabled
+        eqPreset = preset
+        eqPreamp = clampedPreamp
+        eqBands = normalizedBands
+        AppSettings.setEqEnabled(enabled)
+        AppSettings.setEqPreset(preset)
+        AppSettings.setEqPreamp(clampedPreamp)
+        AppSettings.setEqBands(normalizedBands.toFloatArray())
+        vlc?.applyEqualizer(enabled, clampedPreamp, normalizedBands.toFloatArray())
+    }
+
+    fun updateCrossfade(seconds: Int) {
+        val clamped = seconds.coerceIn(0, 8)
+        crossfadeSec = clamped
+        AppSettings.setCrossfadeSec(clamped)
+        if (clamped == 0 && crossfading) {
+            vlc?.completeCrossfade()
+            crossfading = false
+            vlc?.setVolume(effectiveVolume())
+        }
+    }
+
+    fun updateNormalizeVolume(enabled: Boolean) {
+        normalizeVolume = enabled
+        AppSettings.setNormalizeVolume(enabled)
+        current?.let { refreshTrackGain(it.path) } ?: vlc?.setVolume(effectiveVolume())
+    }
 
     private fun accumulatePlaybackTime(forceFlush: Boolean = false) {
         val now = System.currentTimeMillis()
@@ -117,10 +190,12 @@ class PlaybackController {
         val track = queue.getOrNull(i) ?: return
         val player = ensurePlayer() ?: return
         finalizeCurrentSession()
+        crossfading = false
         index = i
         if (playedHistory.lastOrNull() != i) playedHistory.addLast(i)
+        trackGainMultiplier = AudioBeatAnalyzer.getCached(track.path)?.recommendedGain() ?: 1.0f
         player.play(track.path)
-        player.setVolume(volume)
+        player.setVolume(effectiveVolume())
         durationMs = track.durationMs
         positionMs = 0
         updateAnchor(0L)
@@ -154,28 +229,25 @@ class PlaybackController {
         }
     }
 
-    fun next() {
-        if (queue.isEmpty()) {
-            stop()
-            return
-        }
+    private fun pickNextIndex(): Int? {
+        if (queue.isEmpty()) return null
         if (shuffleEnabled) {
-            if (queue.size == 1) {
-                playAt(0)
-                return
-            }
+            if (queue.size == 1) return 0
             val recentCount = (queue.size / 2).coerceAtLeast(1)
             val recentSet = playedHistory.takeLast(recentCount).toSet()
             val candidates = queue.indices.filter { it != index && it !in recentSet }
                 .ifEmpty { queue.indices.filter { it != index } }
-            playAt(candidates.random())
-        } else {
-            if (index + 1 < queue.size) playAt(index + 1) else stop()
+            return candidates.randomOrNull()
         }
+        return if (index + 1 < queue.size) index + 1 else null
+    }
+
+    fun next() {
+        val nextIdx = pickNextIndex()
+        if (nextIdx != null) playAt(nextIdx) else stop()
     }
 
     fun previous() {
-        // Если трек уже пошёл дальше 3 секунд, сначала возвращаемся к его началу.
         if (positionMs > 3000) {
             seek(0)
             return
@@ -193,6 +265,11 @@ class PlaybackController {
 
     fun seek(ms: Long) {
         val clamped = ms.coerceAtLeast(0L)
+        if (crossfading) {
+            vlc?.completeCrossfade()
+            crossfading = false
+            vlc?.setVolume(effectiveVolume())
+        }
         vlc?.seek(clamped)
         positionMs = clamped
         updateAnchor(clamped)
@@ -200,24 +277,86 @@ class PlaybackController {
 
     fun setVol(percent: Int) {
         volume = percent.coerceIn(0, 100)
-        vlc?.setVolume(volume)
+        if (!crossfading) {
+            vlc?.setVolume(effectiveVolume())
+        }
     }
 
     fun stop() {
         finalizeCurrentSession()
+        crossfading = false
         vlc?.stop()
         isPlaying = false
         positionMs = 0
         updateAnchor(0L)
     }
 
-    /** Вызывается периодически: обновляет позицию ползунка, синхронизирует опорные часы и накапливает секунды прослушивания. */
+    /** Вызывается периодически: обновляет позицию ползунка, управляет кроссфейдом и накапливает секунды прослушивания. */
     fun refresh() {
         val player = vlc ?: return
         if (!isPlaying) return
         accumulatePlaybackTime(forceFlush = false)
+
+        // Подхватываем нормализованное усиление, как только фоновый анализатор спектра закончил разбор трека.
+        current?.path?.let { p ->
+            val cached = AudioBeatAnalyzer.getCached(p)
+            if (cached != null && cached.ready) {
+                val g = cached.recommendedGain()
+                if (kotlin.math.abs(g - trackGainMultiplier) > 0.01f) {
+                    trackGainMultiplier = g
+                    if (!crossfading) player.setVolume(effectiveVolume())
+                }
+            }
+        }
+
         val nowNano = System.nanoTime()
         val pos = player.positionMs
+        val dur = player.durationMs.takeIf { it > 0L } ?: durationMs
+
+        // Проверка запуска плавного кроссфейда в конце трека.
+        val cfSec = crossfadeSec
+        if (!crossfading && cfSec > 0 && !repeatOne && pos > 0L && dur > (cfSec * 1000L + 2500L)) {
+            val remainingMs = dur - pos
+            val cfWindowMs = cfSec * 1000L
+            if (remainingMs in 150L..cfWindowMs) {
+                val nextIdx = pickNextIndex()
+                val nextTrack = nextIdx?.let { queue.getOrNull(it) }
+                if (nextIdx != null && nextTrack != null) {
+                    finalizeCurrentSession()
+                    index = nextIdx
+                    if (playedHistory.lastOrNull() != nextIdx) playedHistory.addLast(nextIdx)
+                    trackGainMultiplier = AudioBeatAnalyzer.getCached(nextTrack.path)?.recommendedGain() ?: 1.0f
+                    player.startCrossfade(nextTrack.path, 0)
+                    durationMs = nextTrack.durationMs
+                    positionMs = 0L
+                    updateAnchor(0L, nowNano)
+                    sessionListenedMs = 0L
+                    lastFlushedMs = 0L
+                    lastTickMonoMs = System.currentTimeMillis()
+                    currentPlayId = runCatching { Database.recordPlay(nextTrack.id) }.getOrDefault(-1L)
+                    crossfading = true
+                    crossfadeStartMonoMs = System.currentTimeMillis()
+                    crossfadeDurationMs = remainingMs.coerceAtLeast(1000L)
+                    return
+                }
+            }
+        }
+
+        // Обновление плавного баланса громкости во время кроссфейда.
+        if (crossfading) {
+            val elapsed = (System.currentTimeMillis() - crossfadeStartMonoMs).coerceAtLeast(0L)
+            val progress = (elapsed.toFloat() / crossfadeDurationMs.toFloat()).coerceIn(0f, 1f)
+            val targetVol = effectiveVolume()
+            val outVol = (targetVol * (1f - progress)).roundToInt().coerceIn(0, 100)
+            val inVol = (targetVol * progress).roundToInt().coerceIn(0, 100)
+            player.setCrossfadeVolumes(outVol, inVol)
+            if (progress >= 1f) {
+                player.completeCrossfade()
+                crossfading = false
+                player.setVolume(targetVol)
+            }
+        }
+
         if (pos >= 0L) {
             positionMs = pos
             updateAnchor(pos, nowNano)
@@ -230,8 +369,14 @@ class PlaybackController {
         queue = queue.map { if (it.id == track.id) track else it }
     }
 
+    /** Обновляет смещение текста для текущего трека в очереди. */
+    fun updateTrackLyricOffset(trackId: Long, offsetMs: Long) {
+        queue = queue.map { if (it.id == trackId) it.copy(lyricOffsetMs = offsetMs) else it }
+    }
+
     fun release() {
         finalizeCurrentSession()
+        crossfading = false
         vlc?.release()
         vlc = null
     }
@@ -255,6 +400,7 @@ class PlaybackController {
                     }
                 }
             ).also {
+                it.applyEqualizer(eqEnabled, eqPreamp, eqBands.toFloatArray())
                 vlc = it
                 error = null
             }

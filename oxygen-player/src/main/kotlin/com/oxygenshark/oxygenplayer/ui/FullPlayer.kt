@@ -25,8 +25,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -261,7 +264,9 @@ fun FullPlayer(
     controller: PlaybackController,
     onClose: () -> Unit,
     onAddToPlaylist: (Track) -> Unit,
-    onEdit: (Track) -> Unit
+    onEdit: (Track) -> Unit,
+    onOpenEq: () -> Unit = {},
+    onTogglePip: () -> Unit = {}
 ) {
     val track = controller.current ?: return
 
@@ -377,6 +382,20 @@ fun FullPlayer(
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = tr("Свернуть плеер"))
                 }
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenEq) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = tr("Эквалайзер"),
+                        tint = if (controller.eqEnabled) (palette.accent ?: LocalTint.current.swatch) else Color.White.copy(alpha = 0.75f)
+                    )
+                }
+                IconButton(onClick = onTogglePip) {
+                    Icon(
+                        Icons.Rounded.PictureInPictureAlt,
+                        contentDescription = tr("Мини-окно поверх всех окон"),
+                        tint = Color.White.copy(alpha = 0.75f)
+                    )
+                }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = tr("Меню трека"))
@@ -491,9 +510,14 @@ fun FullPlayer(
                             modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            itemsIndexed(lyrics) { _, line ->
+                            itemsIndexed(lyrics) { idx, line ->
                                 Text(
                                     text = line.text,
+                                    modifier = Modifier.clickable {
+                                        val dur = controller.durationMs.coerceAtLeast(1L)
+                                        val target = (dur * idx / lyrics.size.coerceAtLeast(1)).coerceIn(0L, dur)
+                                        controller.seek(target)
+                                    },
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontFamily = plainCursiveFamily,
                                         fontStyle = FontStyle.Italic,
@@ -508,12 +532,60 @@ fun FullPlayer(
                         }
                         Visualizer(controller, track.path, visualizerColor, Modifier.fillMaxWidth().height(96.dp))
                     } else {
+                        var offsetMs by remember(track.id, track.lyricOffsetMs) { mutableStateOf(track.lyricOffsetMs) }
+                        fun shiftOffset(deltaMs: Long) {
+                            val next = (offsetMs + deltaMs).coerceIn(-15_000L, 15_000L)
+                            offsetMs = next
+                            controller.updateTrackLyricOffset(track.id, next)
+                            Database.setTrackLyricOffset(track.id, next)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { shiftOffset(-100L) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text("-0.1s", style = MaterialTheme.typography.labelSmall)
+                            }
+                            val secText = String.format("%+.1f%s", offsetMs / 1000.0, tr("с"))
+                            Text(
+                                "${tr("Смещение текста")}: $secText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { shiftOffset(100L) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text("+0.1s", style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (offsetMs != 0L) {
+                                IconButton(
+                                    onClick = { shiftOffset(-offsetMs) },
+                                    modifier = Modifier.size(28.dp).padding(start = 4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.RestartAlt,
+                                        contentDescription = tr("Сбросить"),
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color.White.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
+                        }
                         Box(Modifier.fillMaxWidth().weight(1f)) {
                             LyricsCanvas(
                                 lyrics = lyrics,
                                 clock = clock,
+                                offsetMs = offsetMs,
                                 rhythmInfo = rhythmInfo,
-                                onSeek = { controller.seek(it) },
+                                onSeek = { rawLineMs -> controller.seek((rawLineMs + offsetMs).coerceAtLeast(0L)) },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -719,7 +791,7 @@ private fun SeekBar(controller: PlaybackController, modifier: Modifier) {
  * Прокрутка к текущей строке — одна анимация числа, подсветка символов считается прямо при рисовании.
  */
 @Composable
-private fun LyricsCanvas(lyrics: List<LyricLine>, clock: State<Double>, rhythmInfo: LyricRhythmInfo?, onSeek: (Long) -> Unit, modifier: Modifier) {
+private fun LyricsCanvas(lyrics: List<LyricLine>, clock: State<Double>, offsetMs: Long, rhythmInfo: LyricRhythmInfo?, onSeek: (Long) -> Unit, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = MaterialTheme.typography.titleLarge.copy(color = Color.White, fontWeight = FontWeight.Bold)
@@ -765,7 +837,7 @@ private fun LyricsCanvas(lyrics: List<LyricLine>, clock: State<Double>, rhythmIn
         var lastT = 0L
         while (true) {
             withFrameNanos { t ->
-                val idx = currentLyricIndex(lyrics, clock.value.toLong()).coerceIn(0, layouts.size - 1)
+                val idx = currentLyricIndex(lyrics, (clock.value - offsetMs).toLong()).coerceIn(0, layouts.size - 1)
                 val center = tops[idx] + layouts[idx].size.height * 0.5f
                 val target = center - box.height * 0.38f
 
@@ -814,7 +886,7 @@ private fun LyricsCanvas(lyrics: List<LyricLine>, clock: State<Double>, rhythmIn
                 }
             }
     ) {
-        val nowMs = clock.value
+        val nowMs = clock.value - offsetMs
         val idx = currentLyricIndex(lyrics, nowMs.toLong())
         val off = scrollPos.floatValue
         if (!warmed[0] && images.isNotEmpty()) {
