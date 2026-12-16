@@ -44,7 +44,7 @@ jobs:
       - name: Build RPM package
         working-directory: oxygen-player
         run: |
-          gradle packageRpm --no-daemon || (cat build/compose/logs/createRuntimeImage/* 2>/dev/null || true; exit 1)
+          gradle packageRpm --no-daemon --max-workers=2 || (cat build/compose/logs/createRuntimeImage/* 2>/dev/null || true; exit 1)
 
       - name: Upload RPM artifact
         uses: actions/upload-artifact@v4
