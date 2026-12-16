@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.2] — 2026-12-16
+
+### Improved
+- **Dynamic Visualizer** (`AudioBeatAnalyzer.kt`, `FullPlayer.kt`): added ~140 ms beat detector debounce and tuned compression/smoothing so fast high-BPM genres like Eurobeat keep clear spectral dynamics instead of pegging all bars at 100%.
+
 ## [1.0.1] — 2026-12-10
 
 ### Added

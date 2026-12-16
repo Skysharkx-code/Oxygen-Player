@@ -577,7 +577,7 @@ private fun Visualizer(controller: PlaybackController, trackPath: String, color:
                             val left = rawBands[maxOf(0, i - 1)]
                             val center = rawBands[i]
                             val right = rawBands[minOf(bars - 1, i + 1)]
-                            val blended = left * 0.18f + center * 0.64f + right * 0.18f
+                            val blended = left * 0.22f + center * 0.56f + right * 0.22f
                             smoothedTargets[i] = if (dynamic) {
                                 blended
                             } else {
@@ -600,9 +600,9 @@ private fun Visualizer(controller: PlaybackController, trackPath: String, color:
                             }
                         }
                         val responsiveness = if (dynamic) {
-                            if (target > heights[i]) 0.66f else 0.28f
+                            if (target > heights[i]) 0.42f else 0.16f
                         } else {
-                            if (target > heights[i]) 0.26f else 0.16f
+                            if (target > heights[i]) 0.24f else 0.14f
                         }
                         val step = (target - heights[i]) * responsiveness
                         heights[i] += step

@@ -170,6 +170,7 @@ object AudioBeatAnalyzer {
         var prevBassEnergy = 0f
         var runningPeak = 0.08f
         var beatEnvelope = 0f
+        var beatCooldownFrames = 0
 
         var pendingByte: Int? = null
 
@@ -231,8 +232,8 @@ object AudioBeatAnalyzer {
                     }
                     bassEnergy = sqrt(bassEnergy / 5f)
 
-                    val bassFlux = max(0f, bassEnergy - prevBassEnergy * 1.06f)
-                    prevBassEnergy = prevBassEnergy * 0.65f + bassEnergy * 0.35f
+                    val bassFlux = max(0f, bassEnergy - prevBassEnergy * 1.15f)
+                    prevBassEnergy = prevBassEnergy * 0.75f + bassEnergy * 0.25f
 
                     // Адаптивная нормализация (быстрая атака, плавный спад) для громких и тихих треков.
                     var frameMax = bassEnergy * 1.25f
@@ -256,24 +257,31 @@ object AudioBeatAnalyzer {
                     runningPeak = if (frameMax > runningPeak) {
                         runningPeak * 0.65f + frameMax * 0.35f
                     } else {
-                        max(0.015f, runningPeak * 0.992f)
+                        max(0.015f, runningPeak * 0.995f)
                     }
 
-                    val normBassBeat = (bassFlux / (runningPeak * 0.55f)).coerceIn(0f, 1.4f)
-                    beatEnvelope = max(normBassBeat.coerceIn(0f, 1f), beatEnvelope * 0.72f)
+                    if (beatCooldownFrames > 0) beatCooldownFrames--
+                    val rawBeat = (bassFlux / (runningPeak * 0.62f)).coerceIn(0f, 1.25f)
+                    val gatedBeat = if (beatCooldownFrames == 0 && rawBeat > 0.22f) {
+                        beatCooldownFrames = 7 // ~140 мс анти-дребезг: ловим бочку 4/4, а не каждую 16-ю ноту быстрого баса
+                        rawBeat.coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    beatEnvelope = max(gatedBeat, beatEnvelope * 0.76f)
 
                     val outRow = FloatArray(BANDS)
                     for (b in 0 until BANDS) {
-                        val linear = (rawBands[b] / runningPeak).coerceIn(0f, 1.35f)
-                        // Мягкая логарифмическая компрессия + импульс от удара бочки на низких полосах.
-                        val compressed = (ln(1.0 + 3.4 * linear) / ln(4.4)).toFloat()
+                        val linear = (rawBands[b] / runningPeak).coerceIn(0f, 1.25f)
+                        // Умеренная логарифмическая компрессия, чтобы на плотных треках сохранялся рельеф спектра.
+                        val compressed = (ln(1.0 + 1.8 * linear) / ln(2.8)).toFloat()
                         val bassBoost = if (b < 14) {
                             val weight = 1f - (b / 14f)
-                            beatEnvelope * 0.28f * weight * weight
+                            beatEnvelope * 0.22f * weight * weight
                         } else {
-                            beatEnvelope * 0.06f
+                            beatEnvelope * 0.04f
                         }
-                        outRow[b] = (0.04f + compressed * 0.88f + bassBoost).coerceIn(0.04f, 1f)
+                        outRow[b] = (0.04f + compressed * 0.84f + bassBoost).coerceIn(0.04f, 1f)
                     }
 
                     frameList.add(outRow)
