@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3] — 2026-12-19
+
+### Fixed
+- **VLC Audio Output & Repeat Silence** (`VlcPlayer.kt`):
+  - Replaced `MediaPlayer` reuse on `play()` / `startCrossfade()` with a fresh `MediaPlayer` instance (releasing the old one asynchronously) so libVLC reliably re-opens PipeWire/PulseAudio output on repeat and track switches.
+  - Moved `setMute(false)` / `setVolume(...)` out of the native libVLC `playing` event callback onto a dedicated daemon executor thread to avoid silent audio / event-thread deadlocks.
+
 ## [1.1.2] — 2026-12-19
 
 ### Fixed

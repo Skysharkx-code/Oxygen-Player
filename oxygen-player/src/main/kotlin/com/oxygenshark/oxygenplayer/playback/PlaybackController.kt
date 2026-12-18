@@ -198,8 +198,8 @@ class PlaybackController {
         index = i
         if (playedHistory.lastOrNull() != i) playedHistory.addLast(i)
         trackGainMultiplier = AudioBeatAnalyzer.getCached(track.path)?.recommendedGain() ?: 1.0f
-        player.play(track.path)
         player.setVolume(effectiveVolume())
+        player.play(track.path)
         durationMs = track.durationMs
         positionMs = 0
         updateAnchor(0L)
