@@ -10,11 +10,13 @@ class VlcPlayer(
     private val onFinished: () -> Unit,
     private val onTimeChanged: (Long) -> Unit = {}
 ) {
-    private val factory = MediaPlayerFactory("--no-video", "--quiet")
+    private val factory = MediaPlayerFactory("--no-video", "--quiet", "--file-caching=150")
     private var primaryMp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
     private var secondaryMp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
     private var equalizer: Equalizer? = null
     private var isCrossfading = false
+    @Volatile
+    private var pendingVolume = 80
 
     init {
         attachListener(primaryMp)
@@ -23,6 +25,15 @@ class VlcPlayer(
 
     private fun attachListener(player: MediaPlayer) {
         player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+            override fun playing(mediaPlayer: MediaPlayer) {
+                if (mediaPlayer === primaryMp && !isCrossfading) {
+                    runCatching {
+                        mediaPlayer.audio().setMute(false)
+                        mediaPlayer.audio().setVolume(pendingVolume)
+                    }
+                }
+            }
+
             override fun finished(mediaPlayer: MediaPlayer) {
                 if (mediaPlayer === primaryMp && !isCrossfading) {
                     onFinished()
@@ -60,7 +71,13 @@ class VlcPlayer(
 
     fun play(path: String) {
         cancelCrossfade()
+        // Сброс предыдущего состояния перед запуском (исправляет тишину при повторе трека в libVLC)
+        primaryMp.controls().stop()
         primaryMp.media().play(path)
+        runCatching {
+            primaryMp.audio().setMute(false)
+            primaryMp.audio().setVolume(pendingVolume)
+        }
     }
 
     fun pause(paused: Boolean) {
@@ -84,8 +101,12 @@ class VlcPlayer(
 
     fun setVolume(percent: Int) {
         val clamped = percent.coerceIn(0, 100)
+        pendingVolume = clamped
         if (!isCrossfading) {
-            primaryMp.audio().setVolume(clamped)
+            runCatching {
+                primaryMp.audio().setMute(false)
+                primaryMp.audio().setVolume(clamped)
+            }
         }
     }
 
@@ -94,7 +115,10 @@ class VlcPlayer(
         isCrossfading = true
         secondaryMp.controls().stop()
         secondaryMp.media().play(nextPath)
-        secondaryMp.audio().setVolume(initialPercent.coerceIn(0, 100))
+        runCatching {
+            secondaryMp.audio().setMute(false)
+            secondaryMp.audio().setVolume(initialPercent.coerceIn(0, 100))
+        }
     }
 
     /** Обновляет баланс громкости между уходящим и входящим треками. */
@@ -112,6 +136,10 @@ class VlcPlayer(
         val oldPrimary = primaryMp
         primaryMp = secondaryMp
         secondaryMp = oldPrimary
+        runCatching {
+            primaryMp.audio().setMute(false)
+            primaryMp.audio().setVolume(pendingVolume)
+        }
     }
 
     /** Отменяет незавершённый кроссфейд (например, при ручном переключении трека). */

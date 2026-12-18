@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.2] — 2026-12-19
+
+### Fixed
+- **Playback & Repeat Audio** (`VlcPlayer.kt`):
+  - Added `controls().stop()` before `media().play(path)` to cleanly reset libVLC's audio output and fix missing sound on track repeat.
+  - Re-applied `setMute(false)` and target volume in the `playing` event listener so volume isn't lost after track restart.
+  - Lowered local buffering with `--file-caching=150` so individual tracks start playing faster.
+
 ## [1.1.1] — 2026-12-16
 
 ### Changed
