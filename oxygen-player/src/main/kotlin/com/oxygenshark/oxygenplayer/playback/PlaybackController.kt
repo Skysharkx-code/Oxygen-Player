@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 
 /**
  * Состояние воспроизведения для интерфейса: очередь, текущий трек, позиция, громкость,
- * 10-полосный эквалайзер, плавный кроссфейд и нормализация громкости.
+ * плавный кроссфейд и нормализация громкости.
  */
 class PlaybackController {
     var queue by mutableStateOf<List<Track>>(emptyList())
@@ -33,16 +33,6 @@ class PlaybackController {
     var repeatOne by mutableStateOf(false)
         private set
     var currentPlaylistName by mutableStateOf<String?>(null)
-        private set
-
-    // Эквалайзер
-    var eqEnabled by mutableStateOf(AppSettings.getEqEnabled())
-        private set
-    var eqPreset by mutableStateOf(AppSettings.getEqPreset())
-        private set
-    var eqPreamp by mutableStateOf(AppSettings.getEqPreamp())
-        private set
-    var eqBands by mutableStateOf(AppSettings.getEqBands().toList())
         private set
 
     // Кроссфейд и нормализация
@@ -98,25 +88,6 @@ class PlaybackController {
         if (!crossfading) {
             vlc?.setVolume(effectiveVolume())
         }
-    }
-
-    fun updateEqualizer(
-        enabled: Boolean = eqEnabled,
-        preset: String = eqPreset,
-        preamp: Float = eqPreamp,
-        bands: List<Float> = eqBands
-    ) {
-        val normalizedBands = (0 until 10).map { i -> bands.getOrElse(i) { 0f }.coerceIn(-12f, 12f) }
-        val clampedPreamp = preamp.coerceIn(-12f, 12f)
-        eqEnabled = enabled
-        eqPreset = preset
-        eqPreamp = clampedPreamp
-        eqBands = normalizedBands
-        AppSettings.setEqEnabled(enabled)
-        AppSettings.setEqPreset(preset)
-        AppSettings.setEqPreamp(clampedPreamp)
-        AppSettings.setEqBands(normalizedBands.toFloatArray())
-        vlc?.applyEqualizer(enabled, clampedPreamp, normalizedBands.toFloatArray())
     }
 
     fun updateCrossfade(seconds: Int) {
@@ -405,7 +376,6 @@ class PlaybackController {
                     }
                 }
             ).also {
-                it.applyEqualizer(eqEnabled, eqPreamp, eqBands.toFloatArray())
                 vlc = it
                 error = null
             }

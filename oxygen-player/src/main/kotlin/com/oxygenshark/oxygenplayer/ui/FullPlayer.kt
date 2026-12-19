@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -265,7 +264,6 @@ fun FullPlayer(
     onClose: () -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onEdit: (Track) -> Unit,
-    onOpenEq: () -> Unit = {},
     onTogglePip: () -> Unit = {}
 ) {
     val track = controller.current ?: return
@@ -382,13 +380,6 @@ fun FullPlayer(
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = tr("Свернуть плеер"))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onOpenEq) {
-                    Icon(
-                        Icons.Rounded.GraphicEq,
-                        contentDescription = tr("Эквалайзер"),
-                        tint = if (controller.eqEnabled) (palette.accent ?: LocalTint.current.swatch) else Color.White.copy(alpha = 0.75f)
-                    )
-                }
                 IconButton(onClick = onTogglePip) {
                     Icon(
                         Icons.Rounded.PictureInPictureAlt,

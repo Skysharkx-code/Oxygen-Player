@@ -225,7 +225,6 @@ private val EN: Map<String, String> = mapOf(
     "Топ-50" to "Top 50",
     "Топ-100" to "Top 100",
     "Умный автоплейлист на основе времени прослушивания" to "Smart playlist based on listening time",
-    "Эквалайзер" to "Equalizer",
     "Вкл" to "On",
     "Выкл" to "Off",
     "Ровный" to "Flat",

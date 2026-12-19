@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.4] — 2026-12-19
+
+### Changed
+- **Removed Equalizer** (`EqualizerDialog.kt`, `VlcPlayer.kt`, `PlaybackController.kt`, `AppSettings.kt`, `App.kt`, `MiniPlayer.kt`, `FullPlayer.kt`): completely removed the 10-band equalizer feature, UI, and settings.
+
+### Improved
+- **Memory Usage** (`build.gradle.kts`, `Common.kt`, `Wallpaper.kt`, `VlcPlayer.kt`):
+  - Added JVM memory limits (`-Xmx320m`, `-XX:MaxDirectMemorySize=128m`, `-XX:+UseStringDeduplication`) alongside `-XX:G1PeriodicGCInterval=30000`.
+  - Closed temporary native Skia images (`makeImageSnapshot()`, `SkiaImage.makeRaster()`) immediately after converting to Compose `ImageBitmap` to prevent native memory growth.
+  - Lowered `CoverBitmapCache` cap from 160 to 48 entries.
+  - Bounded `VlcPlayer`'s async `disposer` executor to 2 threads and reduced the pre-`release()` delay from 1500 ms to 600 ms.
+  - Removed leftover `showEqDialog` reference in `App.kt`.
+
+### Fixed
+- **Silent Track on Repeat** (`VlcPlayer.kt`): added a guarded one-shot pause/resume (60 ms) and volume/mute restore when restarting or repeating a track so PipeWire/PulseAudio resumes audio output immediately without manual pause/unpause.
+
 ## [1.1.3] — 2026-12-19
 
 ### Fixed

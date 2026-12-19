@@ -191,7 +191,7 @@ fun formatTime(ms: Long): String {
  * GIF и видео декодируются в отдельном фоновом потоке CoverMediaExecutor.
  */
 private object CoverBitmapCache {
-    private const val MAX_ENTRIES = 160
+    private const val MAX_ENTRIES = 48
     private val map = object : LinkedHashMap<String, ImageBitmap>(MAX_ENTRIES, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean =
             size > MAX_ENTRIES
@@ -234,7 +234,9 @@ private fun decodeCachedCover(path: String, maxPx: Int): ImageBitmap? {
                 null,
                 true
             )
-            val scaled = surface.makeImageSnapshot().toComposeImageBitmap()
+            val snapshot = surface.makeImageSnapshot()
+            val scaled = snapshot.toComposeImageBitmap()
+            snapshot.close()
             surface.close()
             skiaImg.close()
             scaled
@@ -439,7 +441,9 @@ private fun AnimatedCoverVideo(path: String, size: Dp, corner: Dp) {
                             val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
                             var i = 3
                             while (i < bytes.size) { bytes[i] = 0xFF.toByte(); i += 4 }
-                            frame = SkiaImage.makeRaster(info, bytes, w * 4).toComposeImageBitmap()
+                            val rasterImg = SkiaImage.makeRaster(info, bytes, w * 4)
+                            frame = rasterImg.toComposeImageBitmap()
+                            rasterImg.close()
                             firstRendered = true
                             if (calm) {
                                 player.controls().pause()

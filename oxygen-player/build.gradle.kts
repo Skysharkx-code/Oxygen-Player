@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.oxygenshark"
-version = "1.1.3"
+version = "1.1.4"
 
 
 dependencies {
@@ -30,7 +30,7 @@ compose.desktop {
         // Skia хранит картинки в родной памяти, которую Java освобождает только при сборке мусора.
         // Картинки текста живут всю песню, попадают в старую область и без этого почти не чистятся.
         // Раз в 30 с G1 делает фоновую (не останавливающую программу) очистку, и память не копится от песни к песне.
-        jvmArgs += listOf("-XX:G1PeriodicGCInterval=30000")
+        jvmArgs += listOf("-Xmx320m", "-XX:MaxDirectMemorySize=128m", "-XX:+UseStringDeduplication", "-XX:G1PeriodicGCInterval=30000")
         // Доступ к XToolkit.awtAppClassName: задаёт WM_CLASS окна = "oxygen-player" (см. Main.kt),
         // чтобы GNOME сопоставил окно с ярлыком и иконкой в доке.
         jvmArgs += listOf("--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
@@ -41,7 +41,7 @@ compose.desktop {
             // java.sql — база SQLite, java.prefs — настройки (Preferences).
             modules("java.sql", "java.prefs", "java.desktop")
             packageName = "oxygen-player"
-            packageVersion = "1.1.3"
+            packageVersion = "1.1.4"
             description = "Oxygen Player — local desktop music player"
             vendor = "oxygenshark"
 

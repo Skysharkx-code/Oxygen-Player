@@ -517,7 +517,10 @@ private class AnimatedWallpaperEngine(
     private fun buildImageBitmap(rawBgra: ByteArray, w: Int, h: Int, blur: Int): ImageBitmap {
         if (blur <= 0) {
             val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
-            return SkiaImage.makeRaster(info, rawBgra, w * 4).toComposeImageBitmap()
+            val raster = SkiaImage.makeRaster(info, rawBgra, w * 4)
+            val bmp = raster.toComposeImageBitmap()
+            raster.close()
+            return bmp
         }
 
         val scale = min(1.0, 480.0 / max(1, max(w, h)))
@@ -554,7 +557,10 @@ private class AnimatedWallpaperEngine(
         }
 
         val outInfo = ImageInfo(sw, sh, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
-        return SkiaImage.makeRaster(outInfo, outBytes, sw * 4).toComposeImageBitmap()
+        val raster = SkiaImage.makeRaster(outInfo, outBytes, sw * 4)
+        val bmp = raster.toComposeImageBitmap()
+        raster.close()
+        return bmp
     }
 }
 
@@ -672,7 +678,9 @@ private fun loadWallpaperBitmap(path: String, blur: Int): ImageBitmap? {
                     null,
                     true
                 )
-                val scaled = surface.makeImageSnapshot().toComposeImageBitmap()
+                val snapshot = surface.makeImageSnapshot()
+                val scaled = snapshot.toComposeImageBitmap()
+                snapshot.close()
                 surface.close()
                 skiaImg.close()
                 scaled

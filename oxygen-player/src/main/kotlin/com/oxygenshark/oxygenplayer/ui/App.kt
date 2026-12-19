@@ -164,7 +164,6 @@ fun App(
     var showVlcDialog by remember { mutableStateOf(!vlcReady) }
 
     var showFullPlayer by remember { mutableStateOf(false) }
-    var showEqDialog by remember { mutableStateOf(false) }
     var playlistTarget by remember { mutableStateOf<Track?>(null) }
     var editTarget by remember { mutableStateOf<Track?>(null) }
     var playlistsVersion by remember { mutableStateOf(0) }
@@ -283,7 +282,7 @@ fun App(
     // Горячие клавиши: работают только когда фокус на корневом контейнере, а не внутри поля ввода или диалога.
     val rootFocus = remember { FocusRequester() }
     var rootFocused by remember { mutableStateOf(true) }
-    val hasModalOpen = showVlcDialog || showEqDialog || playlistTarget != null || editTarget != null
+    val hasModalOpen = showVlcDialog || playlistTarget != null || editTarget != null
     LaunchedEffect(hasModalOpen) {
         if (!hasModalOpen) rootFocus.requestFocus()
     }
@@ -405,7 +404,6 @@ fun App(
                             currentTint = tint,
                             tintId = tintId,
                             wallpaper = wallpaper,
-                            onOpenEq = { showEqDialog = true },
                             onTint = { newId ->
                                 tintId = newId
                                 AppSettings.setTintId(newId)
@@ -426,7 +424,6 @@ fun App(
                     MiniPlayer(
                         controller = controller,
                         onOpen = { showFullPlayer = true },
-                        onOpenEq = { showEqDialog = true },
                         onTogglePip = onTogglePip
                     )
                 }
@@ -456,7 +453,6 @@ fun App(
                     onClose = { showFullPlayer = false },
                     onAddToPlaylist = { playlistTarget = it },
                     onEdit = { editTarget = it },
-                    onOpenEq = { showEqDialog = true },
                     onTogglePip = onTogglePip
                 )
             }
@@ -484,12 +480,6 @@ fun App(
                 )
             }
 
-            if (showEqDialog) {
-                EqualizerDialog(
-                    controller = controller,
-                    onDismiss = { showEqDialog = false }
-                )
-            }
         }
     }
     }
@@ -638,7 +628,6 @@ private fun SettingsScreen(
     currentTint: Tint,
     tintId: String,
     wallpaper: Wallpaper,
-    onOpenEq: () -> Unit,
     onTint: (String) -> Unit,
     onWallpaper: (Wallpaper) -> Unit
 ) {
@@ -741,11 +730,6 @@ private fun SettingsScreen(
 
             Spacer(Modifier.height(4.dp))
             Text(tr("Звук"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onOpenEq) {
-                    Text(if (controller.eqEnabled) "${tr("Эквалайзер")} (${tr("Вкл")})" else tr("Эквалайзер"))
-                }
-            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Switch(
                     checked = controller.normalizeVolume,
