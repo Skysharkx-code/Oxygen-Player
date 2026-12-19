@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.5] — 2026-12-19
+
+### Fixed
+- **Silent Track on Track Switch** (`VlcPlayer.kt`): enabled the guarded one-shot pause/resume (60 ms) and volume/mute restore on every `play(path)` call instead of only on `repeatOne` / same-track replay, fixing missing audio when switching to the previous or next track on PipeWire/PulseAudio.
+
 ## [1.1.4] — 2026-12-19
 
 ### Changed

@@ -76,7 +76,7 @@ class VlcPlayer(
                             mediaPlayer.audio().setMute(false)
                             mediaPlayer.audio().setVolume(pendingVolume)
                         }
-                        // При повторном воспроизведении PipeWire/PulseAudio может «залипнуть» в тишине до паузы/снятия паузы.
+                        // На PipeWire/PulseAudio аудиовыход может «залипнуть» в тишине после старта/переключения до паузы/снятия паузы.
                         if (needsAudioKick && !userPaused) {
                             needsAudioKick = false
                             runCatching { mediaPlayer.controls().setPause(true) }
@@ -115,9 +115,9 @@ class VlcPlayer(
     fun play(path: String) {
         val gen = ++playGeneration
         val targetVol = pendingVolume
-        if (path == lastPlayedPath) {
-            needsAudioKick = true
-        }
+        // На PipeWire/PulseAudio звук может не пойти при любом переключении на новый MediaPlayer
+        // (включая переход на прошлый/следующий трек), поэтому «будим» аудиовыход на каждом play().
+        needsAudioKick = true
         lastPlayedPath = path
         userPaused = false
         audioExec.execute {
