@@ -241,4 +241,9 @@ private val EN: Map<String, String> = mapOf(
     "Закрыть мини-окно" to "Close mini window",
     "Ожидание трека" to "No track playing",
     "Смещение текста" to "Lyrics offset",
+    "Сбросить звук" to "Reset audio",
+    "Перезапуск звука..." to "Restarting audio...",
+    "Звук перезапущен" to "Audio restarted",
+    "Не удалось перезапустить PipeWire" to "Failed to restart PipeWire",
+    "Ошибка сброса звука: " to "Audio reset error: ",
 )

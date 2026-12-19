@@ -357,6 +357,50 @@ class PlaybackController {
         vlc = null
     }
 
+    /** Перезапускает PipeWire/PulseAudio и пересоздаёт экземпляр VLC. */
+    fun resetAudio(onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }) {
+        val wasPlaying = isPlaying
+        val savedIndex = index
+        val savedPos = positionMs
+        val hadTrack = current != null
+
+        Thread {
+            try {
+                SwingUtilities.invokeAndWait {
+                    crossfading = false
+                    vlc?.release()
+                    vlc = null
+                }
+                val proc = ProcessBuilder("systemctl", "--user", "restart", "pipewire", "pipewire-pulse", "wireplumber")
+                    .redirectErrorStream(true)
+                    .start()
+                val exit = proc.waitFor()
+                Thread.sleep(600)
+                SwingUtilities.invokeLater {
+                    if (hadTrack && savedIndex in queue.indices && wasPlaying) {
+                        playAt(savedIndex)
+                        if (savedPos > 1000L) {
+                            seek(savedPos)
+                        }
+                    }
+                    if (exit == 0) {
+                        onResult(true, com.oxygenshark.oxygenplayer.ui.tr("Звук перезапущен"))
+                    } else {
+                        onResult(false, com.oxygenshark.oxygenplayer.ui.tr("Не удалось перезапустить PipeWire"))
+                    }
+                }
+            } catch (e: Throwable) {
+                SwingUtilities.invokeLater {
+                    onResult(false, com.oxygenshark.oxygenplayer.ui.tr("Ошибка сброса звука: ") + (e.message ?: ""))
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "oxygen-audio-reset"
+            start()
+        }
+    }
+
     private fun onTrackFinished() {
         if (repeatOne && index in queue.indices) {
             playAt(index)

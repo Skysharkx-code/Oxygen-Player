@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.6] — 2026-12-19
+
+### Added
+- **Reset Audio Button** (`App.kt`, `PlaybackController.kt`, `Lang.kt`): added a "Reset audio" ("Сбросить звук") button in Settings → Audio that releases VLC, restarts `pipewire`, `pipewire-pulse`, and `wireplumber`, and resumes playback at the saved position.
+
+### Changed
+- **Minimalist Statistics Screen** (`StatsScreen.kt`): replaced the thick donut chart and heavy bordered cards with a clean header, segmented pill switcher, compact metrics strip, thin top-5 distribution bar, and slim list rows with subtle dividers.
+- **Redesigned PiP Mini Player** (`PipMiniPlayer.kt`, `Main.kt`): sleeker floating card layout (`368×118 dp`) with larger cover art, compact transport buttons, circular Play/Pause highlight, and a thin bottom progress bar.
+
+### Fixed
+- **F11 Fullscreen Toggle** (`Main.kt`): removed the separate `isFullscreen` boolean, added a 200 ms debounce, explicitly cleared `GraphicsDevice.fullScreenWindow`, and restored previous window bounds on exit.
+- **PiP Mini Player Dragging** (`PipMiniPlayer.kt`, `Main.kt`): moved drag state into a remembered holder, keyed `pointerInput` on `window` so playback ticks don't cancel dragging, removed `requestFocus()` during drag, and applied window position updates via `SwingUtilities.invokeLater` so the mini-player drags smoothly while playing regardless of where the main window is.
+
 ## [1.1.5] — 2026-12-19
 
 ### Fixed

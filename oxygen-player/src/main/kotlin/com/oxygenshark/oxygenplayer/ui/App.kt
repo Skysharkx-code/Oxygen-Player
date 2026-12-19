@@ -751,6 +751,29 @@ private fun SettingsScreen(
                     steps = 7
                 )
             }
+            var audioResetBusy by remember { mutableStateOf(false) }
+            var audioResetStatus by remember { mutableStateOf<String?>(null) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    enabled = !audioResetBusy,
+                    onClick = {
+                        audioResetBusy = true
+                        audioResetStatus = tr("Перезапуск звука...")
+                        controller.resetAudio { _, msg ->
+                            audioResetBusy = false
+                            audioResetStatus = msg
+                        }
+                    }
+                ) {
+                    Text(if (audioResetBusy) tr("Перезапуск звука...") else tr("Сбросить звук"))
+                }
+                audioResetStatus?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                }
+            }
 
             Spacer(Modifier.height(4.dp))
             Text(tr("Язык"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

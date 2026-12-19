@@ -22,6 +22,7 @@ import com.oxygenshark.oxygenplayer.playback.PlaybackController
 import com.oxygenshark.oxygenplayer.ui.App
 import com.oxygenshark.oxygenplayer.ui.PipMiniPlayer
 import java.awt.Frame
+import java.awt.Rectangle
 
 fun main() {
     // До создания окна: WM_CLASS и ярлык/иконка для GNOME (см. DesktopIntegration.kt).
@@ -41,9 +42,40 @@ fun main() {
     application {
         val windowState = rememberWindowState(size = DpSize(1100.dp, 720.dp))
         val controller = remember { PlaybackController() }
-        var isFullscreen by remember { mutableStateOf(false) }
         var pipOpen by remember { mutableStateOf(false) }
         var mainFrame by remember { mutableStateOf<Frame?>(null) }
+        var previousBounds by remember { mutableStateOf<Rectangle?>(null) }
+        var lastF11Time by remember { mutableStateOf(0L) }
+
+        fun toggleFullscreen() {
+            val now = System.currentTimeMillis()
+            if (now - lastF11Time < 200L) return
+            lastF11Time = now
+            val frame = mainFrame
+            val gd = frame?.graphicsConfiguration?.device
+            val currentlyFullscreen =
+                windowState.placement == WindowPlacement.Fullscreen ||
+                    (gd != null && frame != null && gd.fullScreenWindow === frame)
+            if (!currentlyFullscreen) {
+                previousBounds = frame?.bounds
+                windowState.placement = WindowPlacement.Fullscreen
+            } else {
+                if (gd != null && frame != null && gd.fullScreenWindow === frame) {
+                    runCatching { gd.fullScreenWindow = null }
+                }
+                windowState.placement = WindowPlacement.Floating
+                frame?.let { f ->
+                    if ((f.extendedState and Frame.MAXIMIZED_BOTH) != 0) {
+                        f.extendedState = Frame.NORMAL
+                    }
+                    previousBounds?.let { b ->
+                        f.bounds = b
+                    }
+                    f.revalidate()
+                    f.repaint()
+                }
+            }
+        }
 
         DisposableEffect(Unit) {
             onDispose { controller.release() }
@@ -58,18 +90,7 @@ fun main() {
             // чтобы выход из полноэкранного режима срабатывал с первого нажатия.
             onPreviewKeyEvent = { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.F11) {
-                    val entering = !isFullscreen
-                    isFullscreen = entering
-                    if (entering) {
-                        windowState.placement = WindowPlacement.Fullscreen
-                    } else {
-                        windowState.placement = WindowPlacement.Floating
-                        mainFrame?.let { frame ->
-                            if ((frame.extendedState and Frame.MAXIMIZED_BOTH) != 0) {
-                                frame.extendedState = Frame.NORMAL
-                            }
-                        }
-                    }
+                    toggleFullscreen()
                     true
                 } else {
                     false
@@ -87,7 +108,7 @@ fun main() {
         }
 
         if (pipOpen) {
-            val pipState = rememberWindowState(size = DpSize(380.dp, 138.dp))
+            val pipState = rememberWindowState(size = DpSize(368.dp, 118.dp))
             Window(
                 onCloseRequest = { pipOpen = false },
                 title = "Oxygen Player Mini",
@@ -98,6 +119,12 @@ fun main() {
                 transparent = true,
                 resizable = false
             ) {
+                SideEffect {
+                    if (window.isFocusableWindowState) {
+                        window.isFocusableWindowState = true
+                    }
+                    window.isAlwaysOnTop = true
+                }
                 PipMiniPlayer(
                     controller = controller,
                     onClosePip = { pipOpen = false }
