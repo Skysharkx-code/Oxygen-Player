@@ -5,23 +5,34 @@ import uk.co.caprica.vlcj.player.base.Equalizer
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
-/** Обёртка над VLCj: воспроизведение звука, 10-полосный эквалайзер и второй канал для кроссфейда. */
+/**
+ * Обёртка над VLCj: воспроизведение звука, 10-полосный эквалайзер и второй канал для кроссфейда.
+ *
+ * Важно: libVLC 3 держит аудиовыход (PipeWire/PulseAudio) внутри конкретного MediaPlayer и переиспользует его
+ * для всех следующих треков. Если после конца трека (повтор) выход «залип», звук не возвращается ни при
+ * повторе, ни при переключении на другой трек. Поэтому на каждый запуск трека берётся НОВЫЙ MediaPlayer,
+ * а старый останавливается и освобождается в фоне.
+ */
 class VlcPlayer(
     private val onFinished: () -> Unit,
     private val onTimeChanged: (Long) -> Unit = {}
 ) {
     private val factory = MediaPlayerFactory("--no-video", "--quiet", "--file-caching=150")
+
     // Все вызовы управления libVLC сериализуются в одном потоке, чтобы stop/play/volume/release не конфликтовали.
     private val audioExec = Executors.newSingleThreadExecutor { r ->
         Thread(r, "oxygen-vlc-audio").apply { isDaemon = true }
     }
-    @Volatile
-    private var primaryMp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
-    @Volatile
-    private var secondaryMp: MediaPlayer = factory.mediaPlayers().newMediaPlayer()
-    private var primaryEq: Equalizer? = null
-    private var secondaryEq: Equalizer? = null
+
+    // Остановка и освобождение старых плееров: отдельные потоки, чтобы зависший stop() не блокировал воспроизведение.
+    private val disposer = Executors.newCachedThreadPool { r ->
+        Thread(r, "oxygen-vlc-dispose").apply { isDaemon = true }
+    }
+
+    private var equalizer: Equalizer? = null
+
     @Volatile
     private var eqEnabled = false
     @Volatile
@@ -35,9 +46,35 @@ class VlcPlayer(
     @Volatile
     private var playGeneration = 0L
 
-    init {
-        attachListener(primaryMp)
-        attachListener(secondaryMp)
+    @Volatile
+    private var primaryMp: MediaPlayer = createPlayer()
+    @Volatile
+    private var secondaryMp: MediaPlayer? = null
+
+    private fun createPlayer(): MediaPlayer {
+        val mp = factory.mediaPlayers().newMediaPlayer()
+        attachListener(mp)
+        if (eqEnabled) {
+            runCatching { mp.audio().setEqualizer(ensureEqualizer()) }
+        }
+        return mp
+    }
+
+    private fun ensureEqualizer(): Equalizer {
+        val eq = equalizer ?: factory.equalizer().newEqualizer().also { equalizer = it }
+        fillEq(eq)
+        return eq
+    }
+
+    /** Останавливает и освобождает плеер в фоне. Освобождение отложено, чтобы не гонять нативный вызов с чтением позиции. */
+    private fun disposeAsync(mp: MediaPlayer) {
+        runCatching {
+            disposer.execute {
+                runCatching { mp.controls().stop() }
+                runCatching { Thread.sleep(1500) }
+                runCatching { mp.release() }
+            }
+        }
     }
 
     private fun attachListener(player: MediaPlayer) {
@@ -50,11 +87,6 @@ class VlcPlayer(
                         runCatching {
                             mediaPlayer.audio().setMute(false)
                             mediaPlayer.audio().setVolume(pendingVolume)
-                            if (eqEnabled) {
-                                val eq = primaryEq ?: factory.equalizer().newEqualizer().also { primaryEq = it }
-                                fillEq(eq)
-                                mediaPlayer.audio().setEqualizer(eq)
-                            }
                         }
                     }
                 }
@@ -93,34 +125,34 @@ class VlcPlayer(
             runCatching {
                 if (!enabled) {
                     primaryMp.audio().setEqualizer(null)
-                    secondaryMp.audio().setEqualizer(null)
+                    secondaryMp?.audio()?.setEqualizer(null)
                     return@execute
                 }
-                val pEq = primaryEq ?: factory.equalizer().newEqualizer().also { primaryEq = it }
-                val sEq = secondaryEq ?: factory.equalizer().newEqualizer().also { secondaryEq = it }
-                fillEq(pEq)
-                fillEq(sEq)
-                primaryMp.audio().setEqualizer(pEq)
-                secondaryMp.audio().setEqualizer(sEq)
+                val eq = ensureEqualizer()
+                primaryMp.audio().setEqualizer(eq)
+                secondaryMp?.audio()?.setEqualizer(eq)
             }
         }
     }
 
+    /** Запускает трек в новом MediaPlayer (см. комментарий к классу), старые плееры освобождаются в фоне. */
     fun play(path: String) {
         val gen = ++playGeneration
         val targetVol = pendingVolume
         audioExec.execute {
             if (gen != playGeneration) return@execute
-            if (isCrossfading) {
-                isCrossfading = false
-                runCatching { secondaryMp.controls().stop() }
-            }
-            val mp = primaryMp
-            runCatching { mp.controls().stop() }
+            isCrossfading = false
+            val oldPrimary = primaryMp
+            val oldSecondary = secondaryMp
+            val fresh = createPlayer()
+            primaryMp = fresh
+            secondaryMp = null
+            disposeAsync(oldPrimary)
+            oldSecondary?.let { disposeAsync(it) }
             runCatching {
-                mp.media().play(path)
-                mp.audio().setMute(false)
-                mp.audio().setVolume(targetVol)
+                fresh.media().play(path)
+                fresh.audio().setMute(false)
+                fresh.audio().setVolume(targetVol)
             }
         }
     }
@@ -129,7 +161,7 @@ class VlcPlayer(
         audioExec.execute {
             runCatching { primaryMp.controls().setPause(paused) }
             if (isCrossfading) {
-                runCatching { secondaryMp.controls().setPause(paused) }
+                runCatching { secondaryMp?.controls()?.setPause(paused) }
             }
         }
     }
@@ -139,7 +171,7 @@ class VlcPlayer(
         audioExec.execute {
             if (isCrossfading) {
                 isCrossfading = false
-                runCatching { secondaryMp.controls().stop() }
+                runCatching { secondaryMp?.controls()?.stop() }
             }
             runCatching { primaryMp.controls().stop() }
         }
@@ -169,19 +201,21 @@ class VlcPlayer(
         }
     }
 
-    /** Запускает следующий трек во втором канале с нулевой громкостью для плавного кроссфейда. */
+    /** Запускает следующий трек во втором (новом) плеере с заданной громкостью для плавного кроссфейда. */
     fun startCrossfade(nextPath: String, initialPercent: Int) {
         val gen = ++playGeneration
         val initVol = initialPercent.coerceIn(0, 100)
         isCrossfading = true
         audioExec.execute {
             if (gen != playGeneration) return@execute
-            val mp = secondaryMp
-            runCatching { mp.controls().stop() }
+            val oldSecondary = secondaryMp
+            val fresh = createPlayer()
+            secondaryMp = fresh
+            oldSecondary?.let { disposeAsync(it) }
             runCatching {
-                mp.media().play(nextPath)
-                mp.audio().setMute(false)
-                mp.audio().setVolume(initVol)
+                fresh.media().play(nextPath)
+                fresh.audio().setMute(false)
+                fresh.audio().setVolume(initVol)
             }
         }
     }
@@ -194,23 +228,21 @@ class VlcPlayer(
         audioExec.execute {
             if (!isCrossfading) return@execute
             runCatching { primaryMp.audio().setVolume(outVol) }
-            runCatching { secondaryMp.audio().setVolume(inVol) }
+            runCatching { secondaryMp?.audio()?.setVolume(inVol) }
         }
     }
 
     private fun completeCrossfadeInternal() {
         if (!isCrossfading) return
         isCrossfading = false
-        val oldPrimary = primaryMp
-        val oldEq = primaryEq
-        primaryMp = secondaryMp
-        primaryEq = secondaryEq
-        secondaryMp = oldPrimary
-        secondaryEq = oldEq
-        runCatching { oldPrimary.controls().stop() }
+        val next = secondaryMp ?: return
+        val old = primaryMp
+        primaryMp = next
+        secondaryMp = null
+        disposeAsync(old)
         runCatching {
-            primaryMp.audio().setMute(false)
-            primaryMp.audio().setVolume(pendingVolume)
+            next.audio().setMute(false)
+            next.audio().setVolume(pendingVolume)
         }
     }
 
@@ -224,30 +256,36 @@ class VlcPlayer(
     fun cancelCrossfade() {
         if (!isCrossfading) return
         isCrossfading = false
-        audioExec.execute { runCatching { secondaryMp.controls().stop() } }
+        audioExec.execute {
+            secondaryMp?.let {
+                secondaryMp = null
+                disposeAsync(it)
+            }
+        }
     }
 
     val positionMs: Long
         get() = runCatching {
-            if (isCrossfading) secondaryMp.status().time() else primaryMp.status().time()
+            if (isCrossfading) secondaryMp?.status()?.time() ?: 0L else primaryMp.status().time()
         }.getOrDefault(0L)
 
     val durationMs: Long
         get() = runCatching {
-            if (isCrossfading) secondaryMp.status().length() else primaryMp.status().length()
+            if (isCrossfading) secondaryMp?.status()?.length() ?: 0L else primaryMp.status().length()
         }.getOrDefault(0L)
 
     fun isPlaying(): Boolean = runCatching {
-        if (isCrossfading) secondaryMp.status().isPlaying() else primaryMp.status().isPlaying()
+        if (isCrossfading) secondaryMp?.status()?.isPlaying() ?: false else primaryMp.status().isPlaying()
     }.getOrDefault(false)
 
     fun release() {
         ++playGeneration
         audioExec.shutdownNow()
         runCatching { primaryMp.release() }
-        runCatching { secondaryMp.release() }
-        primaryEq = null
-        secondaryEq = null
+        runCatching { secondaryMp?.release() }
+        disposer.shutdown()
+        runCatching { disposer.awaitTermination(3, TimeUnit.SECONDS) }
+        equalizer = null
         runCatching { factory.release() }
     }
 }
