@@ -120,9 +120,6 @@ fun main() {
                 resizable = false
             ) {
                 SideEffect {
-                    if (window.isFocusableWindowState) {
-                        window.isFocusableWindowState = true
-                    }
                     window.isAlwaysOnTop = true
                 }
                 PipMiniPlayer(
