@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.7] — 2026-12-19
+
+### Fixed
+- **Skipped Start Time on Next Track** (`PlaybackController.kt`): fixed an issue where the timeline/lyrics would visually jump to 2-3 seconds at the very beginning of a newly played track by properly setting the monotonic anchor to 0 on `playAt()` and filtering out stale/jumpy `timeChanged` events from libVLC's buffering phase.
+
 ## [1.1.6] — 2026-12-19
 
 ### Added

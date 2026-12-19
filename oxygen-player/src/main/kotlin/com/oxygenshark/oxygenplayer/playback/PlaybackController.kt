@@ -173,7 +173,7 @@ class PlaybackController {
         player.play(track.path)
         durationMs = track.durationMs
         positionMs = 0
-        updateAnchor(0L)
+        updateAnchor(0L, System.nanoTime())
         isPlaying = true
         sessionListenedMs = 0L
         lastFlushedMs = 0L
@@ -416,7 +416,13 @@ class PlaybackController {
                 onFinished = { SwingUtilities.invokeLater { onTrackFinished() } },
                 onTimeChanged = { newTime ->
                     if (isPlaying) {
-                        updateAnchor(newTime, System.nanoTime())
+                        // Игнорируем скачки времени от VLC в первые 50 мс после запуска/переключения трека,
+                        // чтобы ползунок/текст стартовали с 00:00 без "прыжка" на 2-3 секунды вперёд.
+                        if (newTime < 50L && positionMs > 1000L) {
+                            updateAnchor(0L, System.nanoTime())
+                        } else {
+                            updateAnchor(newTime, System.nanoTime())
+                        }
                     }
                 }
             ).also {

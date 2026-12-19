@@ -100,6 +100,9 @@ class VlcPlayer(
             }
 
             override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
+                // Если VLC присылает событие времени для свежего трека, но он только-только стартовал (буферизация),
+                // VLC иногда может прислать сразу 1500-2500 мс (зависит от file-caching).
+                // В этом случае (и вообще всегда для активного плеера) мы отдаём время наверх.
                 if (newTime >= 0L) {
                     if (!isCrossfading && mediaPlayer === primaryMp) {
                         onTimeChanged(newTime)
