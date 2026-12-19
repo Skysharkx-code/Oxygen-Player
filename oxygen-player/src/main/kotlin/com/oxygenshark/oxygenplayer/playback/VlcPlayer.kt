@@ -94,7 +94,6 @@ class VlcPlayer(
 
             override fun finished(mediaPlayer: MediaPlayer) {
                 if (mediaPlayer === primaryMp && !isCrossfading) {
-                    needsAudioKick = true
                     onFinished()
                 }
             }
@@ -115,12 +114,13 @@ class VlcPlayer(
     }
 
     /** Запускает трек в новом MediaPlayer (см. комментарий к классу), старые плееры освобождаются в фоне. */
-    fun play(path: String) {
+    fun play(path: String, audioKick: Boolean = true) {
         val gen = ++playGeneration
         val targetVol = pendingVolume
-        // На PipeWire/PulseAudio звук может не пойти при любом переключении на новый MediaPlayer
-        // (включая переход на прошлый/следующий трек), поэтому «будим» аудиовыход на каждом play().
-        needsAudioKick = true
+        // На PipeWire/PulseAudio звук может не пойти при ручном переключении на новый MediaPlayer
+        // (прошлый/следующий трек, повтор), поэтому «будим» аудиовыход паузой/снятием паузы.
+        // При автопереходе (audioKick = false) этого не делаем: пауза в фазе буферизации съедает начало трека.
+        needsAudioKick = audioKick
         lastPlayedPath = path
         userPaused = false
         audioExec.execute {

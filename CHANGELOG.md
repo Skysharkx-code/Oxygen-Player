@@ -5,6 +5,8 @@
 ### Fixed
 - **Skipped Start Time on Next Track** (`PlaybackController.kt`): fixed an issue where the timeline/lyrics would visually jump to 2-3 seconds at the very beginning of a newly played track by properly setting the monotonic anchor to 0 on `playAt()` and filtering out stale/jumpy `timeChanged` events from libVLC's buffering phase.
 
+- **Audio Starts at 2-3 s After Auto-Advance** (`VlcPlayer.kt`, `PlaybackController.kt`): the problem was in the audio itself, not in the timeline. The 60 ms pause/resume "audio kick" ran during libVLC's start-up buffering and ate the beginning of the next track. It is now skipped on automatic transition to the next track (`play(path, audioKick = false)`); it stays for manual switching and repeat.
+
 ## [1.1.6] — 2026-12-19
 
 ### Added

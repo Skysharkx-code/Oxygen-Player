@@ -161,7 +161,11 @@ class PlaybackController {
         playAt(tracks.indices.random())
     }
 
-    fun playAt(i: Int) {
+    /**
+     * [audioKick] — делать ли короткую паузу/снятие паузы сразу после старта (обход «залипшего» звука на PipeWire).
+     * При автопереходе на другой трек она не нужна и отъедает начало трека, поэтому там передаётся false.
+     */
+    fun playAt(i: Int, audioKick: Boolean = true) {
         val track = queue.getOrNull(i) ?: return
         val player = ensurePlayer() ?: return
         finalizeCurrentSession()
@@ -170,7 +174,7 @@ class PlaybackController {
         if (playedHistory.lastOrNull() != i) playedHistory.addLast(i)
         trackGainMultiplier = AudioBeatAnalyzer.getCached(track.path)?.recommendedGain() ?: 1.0f
         player.setVolume(effectiveVolume())
-        player.play(track.path)
+        player.play(track.path, audioKick)
         durationMs = track.durationMs
         positionMs = 0
         updateAnchor(0L, System.nanoTime())
@@ -405,7 +409,9 @@ class PlaybackController {
         if (repeatOne && index in queue.indices) {
             playAt(index)
         } else {
-            next()
+            // Автопереход на следующий трек: без паузы/снятия паузы, иначе теряются первые секунды трека.
+            val nextIdx = pickNextIndex()
+            if (nextIdx != null) playAt(nextIdx, audioKick = false) else stop()
         }
     }
 
