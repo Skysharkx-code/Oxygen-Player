@@ -178,19 +178,20 @@ private val EN: Map<String, String> = mapOf(
     "Плейлистов пока нет. Создайте первый ниже." to "No playlists yet. Create the first one below.",
     "Добавлено в «%s»" to "Added to “%s”",
     "Создан плейлист «%s»" to "Playlist “%s” created",
-    "Нужен VLC" to "VLC needed",
-    "Для воспроизведения нужна библиотека libVLC. Установка подключит RPM Fusion и поставит пакет vlc. " +
+    "Нужен mpv" to "mpv needed",
+    "Для воспроизведения нужен проигрыватель mpv. Установка подключит RPM Fusion и поставит пакет mpv. " +
             "Fedora попросит пароль администратора." to
-        "Playback needs the libVLC library. Installing will enable RPM Fusion and install the vlc package. " +
+        "Playback needs the mpv player. Installing will enable RPM Fusion and install the mpv package. " +
                 "Fedora will ask for the administrator password.",
-    "Не удалось определить версию Fedora. Установите VLC вручную и перезапустите приложение." to
-        "Could not detect the Fedora version. Install VLC manually and restart the app.",
-    "Установка не удалась (код %s). Проверьте вывод ниже или установите VLC вручную." to
-        "Installation failed (code %s). Check the output below or install VLC manually.",
+    "Не удалось определить версию Fedora. Установите mpv вручную и перезапустите приложение." to
+        "Could not detect the Fedora version. Install mpv manually and restart the app.",
+    "Установка не удалась (код %s). Проверьте вывод ниже или установите mpv вручную." to
+        "Installation failed (code %s). Check the output below or install mpv manually.",
     "Устанавливаю…" to "Installing…",
     "Установить" to "Install",
     "Позже" to "Later",
-    "Не удалось запустить VLC: " to "Could not start VLC: ",
+    "Не удалось запустить mpv: " to "Could not start mpv: ",
+    "Ошибка воспроизведения: " to "Playback error: ",
     "с" to "s",
     "По времени" to "By time",
     "По запускам" to "By plays",

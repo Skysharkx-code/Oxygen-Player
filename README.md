@@ -1,6 +1,6 @@
-# Oxygen Player `v1.1.7`
+# Oxygen Player `v1.2.0`
 
-[![Version](https://img.shields.io/badge/version-1.1.7-00d2ff?style=flat-square)](https://github.com/Skysharkx-code/Oxygen-Player/releases)
+[![Version](https://img.shields.io/badge/version-1.2.0-00d2ff?style=flat-square)](https://github.com/Skysharkx-code/Oxygen-Player/releases)
 [![Platform](https://img.shields.io/badge/platform-Linux%20(Fedora%20%2F%20RPM)-51a2da?style=flat-square)](https://fedoraproject.org/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Compose Desktop](https://img.shields.io/badge/Compose%20Multiplatform-1.7.1-4285f4?style=flat-square)](https://www.jetbrains.com/lp/compose-multiplatform/)
@@ -31,14 +31,14 @@ A local desktop music player for Linux built with Kotlin and Compose Multiplatfo
 
 Prebuilt `.rpm` packages are automatically built and attached to every tag on the [GitHub Releases](https://github.com/Skysharkx-code/Oxygen-Player/releases) page—no JDK or Gradle setup required.
 
-1. Download `oxygen-player-1.1.7-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
-2. Install the package with `dnf` (this also pulls in `vlc` for audio playback):
+1. Download `oxygen-player-1.2.0-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
+2. Install the package with `dnf` (audio playback needs `mpv`, which the app can install for you on first launch):
 
 ```bash
-sudo dnf install -y ~/Downloads/oxygen-player-1.1.7-1.x86_64.rpm
+sudo dnf install -y ~/Downloads/oxygen-player-1.2.0-1.x86_64.rpm
 ```
 
-*(If `vlc` is not already installed on your system, make sure RPM Fusion is enabled or install `vlc` via `sudo dnf install -y vlc`.)*
+*(If `mpv` is not installed, make sure RPM Fusion is enabled and run `sudo dnf install -y mpv`.)*
 
 ---
 
@@ -48,16 +48,16 @@ sudo dnf install -y ~/Downloads/oxygen-player-1.1.7-1.x86_64.rpm
 .
 ├── .github/workflows/build.yml   # GitHub Actions CI: automated RPM build & Release
 ├── install.sh                    # Helper script to build & install RPM from source
-├── CHANGELOG.md                  # Release notes (v1.1.7)
+├── CHANGELOG.md                  # Release notes (v1.2.0)
 ├── LICENSE                       # MIT License
 ├── README.md                     # Project documentation
 └── oxygen-player/                # Source code (Kotlin + Compose Desktop)
-    ├── build.gradle.kts          # Gradle & jpackage configuration (v1.1.7)
+    ├── build.gradle.kts          # Gradle & jpackage configuration (v1.2.0)
     ├── packaging/                # 512x512 icon, .desktop template & desktop installer
     └── src/main/
         ├── kotlin/com/oxygenshark/oxygenplayer/
         │   ├── data/             # SQLite DB, importer, LRC parser & rhythm analyzer
-        │   ├── playback/         # VLCj player, MPRIS bridge & Discord Rich Presence
+        │   ├── playback/         # mpv player (JSON IPC), MPRIS bridge & Discord Rich Presence
         │   └── ui/               # Screens, Liquid Glass components, player & dialogs
         └── resources/            # Bundled OFL fonts, app icon & MPRIS D-Bus bridge
 ```
@@ -71,7 +71,7 @@ If you want to modify the source code or test `main` before a release is publish
 ### Build Requirements
 
 ```bash
-sudo dnf install -y java-21-openjdk-devel java-21-openjdk-jmods rpm-build vlc unzip curl
+sudo dnf install -y java-21-openjdk-devel java-21-openjdk-jmods rpm-build mpv unzip curl
 ```
 
 > **Note:** Fedora 41+ no longer ships `gradle` in its default DNF repositories. Both `install.sh` and the GitHub Actions workflow automatically download Gradle `8.10.2` if `gradle` is not already installed on your system.

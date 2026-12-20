@@ -63,7 +63,7 @@ class PlaybackController {
         anchorMonoNano = nano
     }
 
-    private var vlc: VlcPlayer? = null
+    private var mpv: MpvPlayer? = null
     private var currentPlayId: Long = -1L
     private var sessionListenedMs: Long = 0L
     private var lastTickMonoMs: Long = 0L
@@ -86,7 +86,7 @@ class PlaybackController {
         val cached = AudioBeatAnalyzer.getCached(path)
         trackGainMultiplier = cached?.recommendedGain() ?: 1.0f
         if (!crossfading) {
-            vlc?.setVolume(effectiveVolume())
+            mpv?.setVolume(effectiveVolume())
         }
     }
 
@@ -94,17 +94,18 @@ class PlaybackController {
         val clamped = seconds.coerceIn(0, 8)
         crossfadeSec = clamped
         AppSettings.setCrossfadeSec(clamped)
+        if (clamped > 0) mpv?.warmUp()
         if (clamped == 0 && crossfading) {
-            vlc?.completeCrossfade()
+            mpv?.completeCrossfade()
             crossfading = false
-            vlc?.setVolume(effectiveVolume())
+            mpv?.setVolume(effectiveVolume())
         }
     }
 
     fun updateNormalizeVolume(enabled: Boolean) {
         normalizeVolume = enabled
         AppSettings.setNormalizeVolume(enabled)
-        current?.let { refreshTrackGain(it.path) } ?: vlc?.setVolume(effectiveVolume())
+        current?.let { refreshTrackGain(it.path) } ?: mpv?.setVolume(effectiveVolume())
     }
 
     private fun accumulatePlaybackTime(forceFlush: Boolean = false) {
@@ -161,11 +162,7 @@ class PlaybackController {
         playAt(tracks.indices.random())
     }
 
-    /**
-     * [audioKick] — делать ли короткую паузу/снятие паузы сразу после старта (обход «залипшего» звука на PipeWire).
-     * При автопереходе на другой трек она не нужна и отъедает начало трека, поэтому там передаётся false.
-     */
-    fun playAt(i: Int, audioKick: Boolean = true) {
+    fun playAt(i: Int) {
         val track = queue.getOrNull(i) ?: return
         val player = ensurePlayer() ?: return
         finalizeCurrentSession()
@@ -174,7 +171,7 @@ class PlaybackController {
         if (playedHistory.lastOrNull() != i) playedHistory.addLast(i)
         trackGainMultiplier = AudioBeatAnalyzer.getCached(track.path)?.recommendedGain() ?: 1.0f
         player.setVolume(effectiveVolume())
-        player.play(track.path, audioKick)
+        player.play(track.path)
         durationMs = track.durationMs
         positionMs = 0
         updateAnchor(0L, System.nanoTime())
@@ -187,7 +184,7 @@ class PlaybackController {
 
     fun toggle() {
         if (current == null) return
-        val player = vlc
+        val player = mpv
         when {
             isPlaying -> {
                 accumulatePlaybackTime(forceFlush = true)
@@ -245,11 +242,11 @@ class PlaybackController {
     fun seek(ms: Long) {
         val clamped = ms.coerceAtLeast(0L)
         if (crossfading) {
-            vlc?.completeCrossfade()
+            mpv?.completeCrossfade()
             crossfading = false
-            vlc?.setVolume(effectiveVolume())
+            mpv?.setVolume(effectiveVolume())
         }
-        vlc?.seek(clamped)
+        mpv?.seek(clamped)
         positionMs = clamped
         updateAnchor(clamped)
     }
@@ -257,14 +254,14 @@ class PlaybackController {
     fun setVol(percent: Int) {
         volume = percent.coerceIn(0, 100)
         if (!crossfading) {
-            vlc?.setVolume(effectiveVolume())
+            mpv?.setVolume(effectiveVolume())
         }
     }
 
     fun stop() {
         finalizeCurrentSession()
         crossfading = false
-        vlc?.stop()
+        mpv?.stop()
         isPlaying = false
         positionMs = 0
         updateAnchor(0L)
@@ -273,7 +270,7 @@ class PlaybackController {
 
     /** Вызывается периодически: обновляет позицию ползунка, управляет кроссфейдом и накапливает секунды прослушивания. */
     fun refresh() {
-        val player = vlc ?: return
+        val player = mpv ?: return
         if (!isPlaying) return
         accumulatePlaybackTime(forceFlush = false)
 
@@ -357,11 +354,11 @@ class PlaybackController {
     fun release() {
         finalizeCurrentSession()
         crossfading = false
-        vlc?.release()
-        vlc = null
+        mpv?.release()
+        mpv = null
     }
 
-    /** Перезапускает PipeWire/PulseAudio и пересоздаёт экземпляр VLC. */
+    /** Перезапускает PipeWire/PulseAudio и пересоздаёт процесс mpv. */
     fun resetAudio(onResult: (ok: Boolean, message: String) -> Unit = { _, _ -> }) {
         val wasPlaying = isPlaying
         val savedIndex = index
@@ -372,8 +369,8 @@ class PlaybackController {
             try {
                 SwingUtilities.invokeAndWait {
                     crossfading = false
-                    vlc?.release()
-                    vlc = null
+                    mpv?.release()
+                    mpv = null
                 }
                 val proc = ProcessBuilder("systemctl", "--user", "restart", "pipewire", "pipewire-pulse", "wireplumber")
                     .redirectErrorStream(true)
@@ -409,34 +406,33 @@ class PlaybackController {
         if (repeatOne && index in queue.indices) {
             playAt(index)
         } else {
-            // Автопереход на следующий трек: без паузы/снятия паузы, иначе теряются первые секунды трека.
-            val nextIdx = pickNextIndex()
-            if (nextIdx != null) playAt(nextIdx, audioKick = false) else stop()
+            next()
         }
     }
 
-    private fun ensurePlayer(): VlcPlayer? {
-        vlc?.let { return it }
+    private fun ensurePlayer(): MpvPlayer? {
+        mpv?.let { return it }
         return try {
-            VlcPlayer(
+            MpvPlayer(
                 onFinished = { SwingUtilities.invokeLater { onTrackFinished() } },
                 onTimeChanged = { newTime ->
                     if (isPlaying) {
-                        // Игнорируем скачки времени от VLC в первые 50 мс после запуска/переключения трека,
-                        // чтобы ползунок/текст стартовали с 00:00 без "прыжка" на 2-3 секунды вперёд.
-                        if (newTime < 50L && positionMs > 1000L) {
-                            updateAnchor(0L, System.nanoTime())
-                        } else {
-                            updateAnchor(newTime, System.nanoTime())
-                        }
+                        updateAnchor(newTime, System.nanoTime())
+                    }
+                },
+                onError = { message ->
+                    SwingUtilities.invokeLater {
+                        error = com.oxygenshark.oxygenplayer.ui.tr("Ошибка воспроизведения: ") + message
+                        isPlaying = false
                     }
                 }
             ).also {
-                vlc = it
+                mpv = it
                 error = null
+                if (crossfadeSec > 0) it.warmUp()
             }
         } catch (e: Throwable) {
-            error = com.oxygenshark.oxygenplayer.ui.tr("Не удалось запустить VLC: ") + e.message
+            error = com.oxygenshark.oxygenplayer.ui.tr("Не удалось запустить mpv: ") + e.message
             null
         }
     }

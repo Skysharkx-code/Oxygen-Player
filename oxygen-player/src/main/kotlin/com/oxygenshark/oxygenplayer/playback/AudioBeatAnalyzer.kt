@@ -117,26 +117,31 @@ object AudioBeatAnalyzer {
         val file = File(path)
         if (!file.exists() || !file.isFile) return@withContext spectrum
 
-        val decoded = runDecoder(
+        // Декодируем в моно PCM 16 кГц. Порядок: mpv (он и так нужен для воспроизведения), затем ffmpeg, затем cvlc.
+        val decoders = listOf(
+            listOf(
+                "mpv", "--no-config", "--no-video", "--no-terminal", "--really-quiet",
+                "--load-scripts=no", "--ytdl=no", "--audio-display=no",
+                "--audio-channels=mono", "--audio-samplerate=$SAMPLE_RATE", "--audio-format=s16",
+                "--ao=pcm", "--ao-pcm-waveheader=no", "--ao-pcm-file=/dev/stdout",
+                file.absolutePath
+            ),
+            listOf(
+                "ffmpeg", "-v", "error", "-nostdin",
+                "-i", file.absolutePath,
+                "-f", "s16le", "-ac", "1", "-ar", SAMPLE_RATE.toString(),
+                "-"
+            ),
             listOf(
                 "cvlc", "-I", "dummy", "--no-video", "--quiet",
                 "--sout", "#transcode{acodec=s16l,channels=1,samplerate=$SAMPLE_RATE}:std{access=file,mux=raw,dst=-}",
                 file.absolutePath,
                 "vlc://quit"
-            ),
-            spectrum
-        )
-
-        if (!decoded && spectrum.frames.isEmpty()) {
-            runDecoder(
-                listOf(
-                    "ffmpeg", "-v", "error", "-nostdin",
-                    "-i", file.absolutePath,
-                    "-f", "s16le", "-ac", "1", "-ar", SAMPLE_RATE.toString(),
-                    "-"
-                ),
-                spectrum
             )
+        )
+        for (cmd in decoders) {
+            runDecoder(cmd, spectrum)
+            if (spectrum.frames.isNotEmpty()) break
         }
 
         spectrum.ready = true

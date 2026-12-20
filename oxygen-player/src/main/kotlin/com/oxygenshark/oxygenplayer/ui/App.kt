@@ -101,7 +101,7 @@ import com.oxygenshark.oxygenplayer.playback.DISCORD_CLIENT_ID
 import com.oxygenshark.oxygenplayer.playback.DiscordPresence
 import com.oxygenshark.oxygenplayer.playback.MprisBridge
 import com.oxygenshark.oxygenplayer.playback.PlaybackController
-import com.oxygenshark.oxygenplayer.playback.VlcSupport
+import com.oxygenshark.oxygenplayer.playback.MpvSupport
 import com.oxygenshark.oxygenplayer.ui.theme.Tint
 import com.oxygenshark.oxygenplayer.ui.theme.parseHex
 import com.oxygenshark.oxygenplayer.ui.theme.presetTints
@@ -160,8 +160,8 @@ fun App(
 
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var status by remember { mutableStateOf<String?>(null) }
-    var vlcReady by remember { mutableStateOf(VlcSupport.isInstalled()) }
-    var showVlcDialog by remember { mutableStateOf(!vlcReady) }
+    var audioEngineReady by remember { mutableStateOf(MpvSupport.isInstalled()) }
+    var showMpvDialog by remember { mutableStateOf(!audioEngineReady) }
 
     var showFullPlayer by remember { mutableStateOf(false) }
     var playlistTarget by remember { mutableStateOf<Track?>(null) }
@@ -195,7 +195,7 @@ fun App(
     LaunchedEffect(Unit) {
         mpris.start()
         tracks = withContext(Dispatchers.IO) { Database.allTracks() }
-        // Опрос позиции VLC идёт в своём цикле и не ждёт записи в мост панели GNOME и в Discord:
+        // Опрос позиции mpv идёт в своём цикле и не ждёт записи в мост панели GNOME и в Discord:
         // если та задерживается, позиция для текста всё равно обновляется каждые 250 мс.
         launch(Dispatchers.IO) {
             while (true) {
@@ -251,16 +251,16 @@ fun App(
     }
 
     fun play(list: List<Track>, index: Int, playlistName: String? = null) {
-        if (!vlcReady) {
-            showVlcDialog = true
+        if (!audioEngineReady) {
+            showMpvDialog = true
         } else {
             controller.playQueue(list, index, playlistName)
         }
     }
 
     fun playShuffled(list: List<Track>, playlistName: String? = null) {
-        if (!vlcReady) {
-            showVlcDialog = true
+        if (!audioEngineReady) {
+            showMpvDialog = true
         } else {
             controller.playShuffled(list, playlistName)
         }
@@ -282,7 +282,7 @@ fun App(
     // Горячие клавиши: работают только когда фокус на корневом контейнере, а не внутри поля ввода или диалога.
     val rootFocus = remember { FocusRequester() }
     var rootFocused by remember { mutableStateOf(true) }
-    val hasModalOpen = showVlcDialog || playlistTarget != null || editTarget != null
+    val hasModalOpen = showMpvDialog || playlistTarget != null || editTarget != null
     LaunchedEffect(hasModalOpen) {
         if (!hasModalOpen) rootFocus.requestFocus()
     }
@@ -432,13 +432,13 @@ fun App(
             }
             }
 
-            if (showVlcDialog) {
-                VlcSetupDialog(
+            if (showMpvDialog) {
+                MpvSetupDialog(
                     onDone = {
-                        vlcReady = VlcSupport.isInstalled()
-                        showVlcDialog = false
+                        audioEngineReady = MpvSupport.isInstalled()
+                        showMpvDialog = false
                     },
-                    onDismiss = { showVlcDialog = false }
+                    onDismiss = { showMpvDialog = false }
                 )
             }
 

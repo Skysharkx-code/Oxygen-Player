@@ -7,14 +7,14 @@ plugins {
 }
 
 group = "com.oxygenshark"
-version = "1.1.7"
+version = "1.2.0"
 
 
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
-    implementation("uk.co.caprica:vlcj:4.8.2")                       // обёртка над libVLC
+    implementation("uk.co.caprica:vlcj:4.8.2")                       // libVLC: только резерв для видеообоев и анимированных обложек
     implementation("org.xerial:sqlite-jdbc:3.46.1.0")                 // библиотека в SQLite
     implementation("net.jthink:jaudiotagger:3.0.1")                   // теги и обложки
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
@@ -41,7 +41,7 @@ compose.desktop {
             // java.sql — база SQLite, java.prefs — настройки (Preferences).
             modules("java.sql", "java.prefs", "java.desktop")
             packageName = "oxygen-player"
-            packageVersion = "1.1.7"
+            packageVersion = "1.2.0"
             description = "Oxygen Player — local desktop music player"
             vendor = "oxygenshark"
 

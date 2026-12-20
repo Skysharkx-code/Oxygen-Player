@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0] — 2026-12-20
+
+### Changed
+- **Audio engine: libVLC replaced by mpv** (`MpvPlayer.kt` new, `VlcPlayer.kt` removed, `PlaybackController.kt`, `MpvSupport.kt`, `MpvSetupDialog.kt`, `App.kt`, `Lang.kt`): playback now runs through an `mpv` process controlled over JSON IPC (unix socket), with native PipeWire output (`--ao=pipewire,pulse,alsa`). The process stays alive between tracks, so the audio stream is no longer recreated for every track. This removes the need for the pause/resume "audio kick", fresh-`MediaPlayer` and delayed-release workarounds. Crossfade uses a second, lazily started `mpv` process; the roles are swapped at the end of a fade.
+- **Beat analyzer** (`AudioBeatAnalyzer.kt`): decodes with `mpv` first (raw PCM), then `ffmpeg`, then `cvlc`.
+- **Setup dialog**: now offers to install `mpv` (RPM Fusion) instead of `vlc`.
+- libVLC (`vlcj`) is kept only as a fallback for video wallpapers and animated covers.
+
+### Added
+- Stale `mpv` processes left by a killed app instance are cleaned up on the next start; `mpv` is also stopped by a JVM shutdown hook.
+
+### Requires
+- `mpv` installed (Fedora: RPM Fusion Free, `sudo dnf install -y mpv`), mpv 0.36 or newer recommended for `--ao=pipewire`.
+
 ## [1.1.7] — 2026-12-19
 
 ### Fixed
