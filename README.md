@@ -31,11 +31,11 @@ A local desktop music player for Linux built with Kotlin and Compose Multiplatfo
 
 Prebuilt `.rpm` packages are automatically built and attached to every tag on the [GitHub Releases](https://github.com/Skysharkx-code/Oxygen-Player/releases) page—no JDK or Gradle setup required.
 
-1. Download `oxygen-player-1.3.0-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
+1. Download `oxygen-player-2.1.0-1.x86_64.rpm` from the [Latest Release](https://github.com/Skysharkx-code/Oxygen-Player/releases/latest).
 2. Install the package with `dnf` (audio playback needs `mpv`, which the app can install for you on first launch):
 
 ```bash
-sudo dnf install -y ~/Downloads/oxygen-player-1.3.0-1.x86_64.rpm
+sudo dnf install -y ~/Downloads/oxygen-player-2.1.0-1.x86_64.rpm
 ```
 
 *(If `mpv` is not installed, make sure RPM Fusion is enabled and run `sudo dnf install -y mpv`.)*
