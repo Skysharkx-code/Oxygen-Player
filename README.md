@@ -1,4 +1,4 @@
-# Oxygen Player `v1.3.0`
+# Oxygen Player `v2.1.0`
 
 [![Version](https://img.shields.io/badge/version-1.3.0-00d2ff?style=flat-square)](https://github.com/Skysharkx-code/Oxygen-Player/releases)
 [![Platform](https://img.shields.io/badge/platform-Linux%20(Fedora%20%2F%20RPM)-51a2da?style=flat-square)](https://fedoraproject.org/)
