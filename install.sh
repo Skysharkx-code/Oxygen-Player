@@ -19,7 +19,7 @@ if ! command -v gradle >/dev/null 2>&1; then
     export PATH="$GRADLE_DIR/bin:$PATH"
 fi
 
-echo "==> Building Oxygen Player v1.2.0 (RPM)..."
+echo "==> Building Oxygen Player v1.3.0 (RPM)..."
 gradle packageRpm
 
 RPM_FILE="$(find build/compose/binaries/main/rpm -maxdepth 1 -name '*.rpm' | head -n 1)"
@@ -35,4 +35,4 @@ if ! command -v mpv >/dev/null 2>&1; then
     echo "==> NOTE: mpv is not installed. Run: sudo dnf install -y mpv (RPM Fusion required), or the app will offer to install it."
 fi
 
-echo "==> Done! Oxygen Player v1.2.0 has been installed."
+echo "==> Done! Oxygen Player v1.3.0 has been installed."

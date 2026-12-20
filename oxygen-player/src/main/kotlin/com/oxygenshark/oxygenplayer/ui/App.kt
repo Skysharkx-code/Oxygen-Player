@@ -751,6 +751,7 @@ private fun SettingsScreen(
                     steps = 7
                 )
             }
+            AudioDevicePicker(controller)
             var audioResetBusy by remember { mutableStateOf(false) }
             var audioResetStatus by remember { mutableStateOf<String?>(null) }
             Row(
@@ -773,6 +774,14 @@ private fun SettingsScreen(
                 audioResetStatus?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                 }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Text(tr("Диагностика"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            var showErrorLog by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { showErrorLog = true }) { Text(tr("Журнал ошибок")) }
+            if (showErrorLog) {
+                ErrorLogDialog(controller = controller, onDismiss = { showErrorLog = false })
             }
 
             Spacer(Modifier.height(4.dp))

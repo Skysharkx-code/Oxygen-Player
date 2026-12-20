@@ -18,6 +18,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.oxygenshark.oxygenplayer.data.AppSettings
+import com.oxygenshark.oxygenplayer.data.ErrorLog
 import com.oxygenshark.oxygenplayer.playback.PlaybackController
 import com.oxygenshark.oxygenplayer.ui.App
 import com.oxygenshark.oxygenplayer.ui.PipMiniPlayer
@@ -25,6 +26,12 @@ import java.awt.Frame
 import java.awt.Rectangle
 
 fun main() {
+    // Необработанные исключения попадают в журнал ошибок (Настройки → Диагностика).
+    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        ErrorLog.error("thread ${thread.name}", throwable)
+        previousHandler?.uncaughtException(thread, throwable)
+    }
     // До создания окна: WM_CLASS и ярлык/иконка для GNOME (см. DesktopIntegration.kt).
     DesktopIntegration.install(DesktopIntegration.applyWmClass())
     // Режим отрисовки выбирается в Настройках и должен быть задан до создания первого окна.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0] — 2026-12-20
+
+### Added
+- **Gapless playback** (`MpvPlayer.kt`, `PlaybackController.kt`): the next track is appended to the mpv playlist right after the current one starts (`--gapless-audio=yes`), so the transition has no pause. Works with shuffle (the preloaded track is the one `Next` will play) and with repeat-one. Crossfade, when enabled, replaces gapless. Preload is dropped on seek-independent changes: manual track switch, stop, shuffle/repeat toggle, crossfade change.
+- **Output device selection** (`AudioDevicePicker.kt`, `MpvSupport.kt`, `AppSettings.kt`): Settings → Sound → "Output device" lists devices reported by `mpv --audio-device=help`; the choice is saved and applied live to all mpv processes.
+- **Error log** (`ErrorLog.kt`, `ErrorLogDialog.kt`, `Main.kt`): Settings → Diagnostics → "Error log" shows a report (app, OS, Java, mpv and PipeWire versions, current audio settings, last events) with Copy / Refresh / Clear buttons. mpv warnings and errors, player errors and uncaught exceptions are recorded; the log is also written to `~/.local/share/oxygen-player/oxygen-player.log`.
+
 ## [1.2.0] — 2026-12-20
 
 ### Changed

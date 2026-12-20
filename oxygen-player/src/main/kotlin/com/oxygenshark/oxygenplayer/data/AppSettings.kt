@@ -104,6 +104,14 @@ object AppSettings {
         prefs.flush()
     }
 
+    /** Устройство вывода звука mpv: "auto" или имя вида "pipewire/alsa_output...". */
+    fun getAudioDevice(): String = prefs.get(KEY_AUDIO_DEVICE, "auto").ifBlank { "auto" }
+
+    fun setAudioDevice(name: String) {
+        prefs.put(KEY_AUDIO_DEVICE, name.ifBlank { "auto" })
+        prefs.flush()
+    }
+
     val FPS_OPTIONS = listOf(60, 90, 120, 144, 165, 240)
 
     private const val KEY_FPS_LIMIT = "fps_limit"
@@ -116,4 +124,5 @@ object AppSettings {
     private const val KEY_WALLPAPER = "wallpaper"
     private const val KEY_CROSSFADE_SEC = "crossfade_sec"
     private const val KEY_NORMALIZE_VOL = "normalize_vol"
+    private const val KEY_AUDIO_DEVICE = "audio_device"
 }

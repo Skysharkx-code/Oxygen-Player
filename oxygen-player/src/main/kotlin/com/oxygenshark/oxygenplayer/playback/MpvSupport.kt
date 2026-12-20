@@ -19,6 +19,23 @@ object MpvSupport {
         }
     }.getOrDefault(false)
 
+    /** Устройство вывода звука: [name] — идентификатор для mpv, [description] — понятное название. */
+    data class AudioDevice(val name: String, val description: String)
+
+    /** Список устройств вывода из `mpv --audio-device=help`. Блокирующая функция, вызывать не в UI-потоке. */
+    fun listAudioDevices(): List<AudioDevice> = runCatching {
+        val p = ProcessBuilder("mpv", "--no-config", "--audio-device=help")
+            .redirectErrorStream(true)
+            .start()
+        val text = p.inputStream.bufferedReader().use { it.readText() }
+        if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroyForcibly()
+        val regex = Regex("""^\s*'(.+)'\s+\((.*)\)\s*$""")
+        text.lineSequence().mapNotNull { line ->
+            val m = regex.find(line) ?: return@mapNotNull null
+            AudioDevice(m.groupValues[1], m.groupValues[2])
+        }.toList()
+    }.getOrDefault(emptyList())
+
     /** Номер версии Fedora, например "44". Null, если определить не удалось. */
     fun fedoraVersion(): String? = runCatching {
         ProcessBuilder("rpm", "-E", "%fedora").start()

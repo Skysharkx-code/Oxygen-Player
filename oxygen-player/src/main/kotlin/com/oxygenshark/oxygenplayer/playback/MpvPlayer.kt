@@ -1,5 +1,6 @@
 package com.oxygenshark.oxygenplayer.playback
 
+import com.oxygenshark.oxygenplayer.data.ErrorLog
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -28,7 +29,10 @@ import java.util.concurrent.atomic.AtomicInteger
 class MpvPlayer(
     private val onFinished: () -> Unit,
     private val onTimeChanged: (Long) -> Unit = {},
-    private val onError: (String) -> Unit = {}
+    private val onError: (String) -> Unit = {},
+    /** mpv сам перешёл к заранее подготовленному следующему треку (бесшовное воспроизведение). */
+    private val onAdvanced: () -> Unit = {},
+    initialAudioDevice: String = "auto"
 ) {
     /** Неизменяемый снимок ролей каналов: читается из любых потоков без блокировок. */
     private class State(val primary: MpvChannel, val secondary: MpvChannel?, val crossfading: Boolean)
@@ -43,6 +47,8 @@ class MpvPlayer(
 
     @Volatile
     private var pendingVolume = 80
+    @Volatile
+    private var audioDevice = initialAudioDevice
     @Volatile
     private var playGeneration = 0L
 
@@ -65,8 +71,10 @@ class MpvPlayer(
             id = n,
             socketPath = path,
             startVolume = pendingVolume,
+            audioDevice = audioDevice,
             onTime = { c, ms -> handleTime(c, ms) },
             onEof = { c -> handleEof(c) },
+            onAdvance = { c -> handleAdvance(c) },
             onFileError = { c, msg -> handleFileError(c, msg) }
         )
         ch.start()
@@ -96,9 +104,17 @@ class MpvPlayer(
         }
     }
 
+    private fun handleAdvance(ch: MpvChannel) {
+        val s = st
+        if (!s.crossfading && ch === s.primary) {
+            onAdvanced()
+        }
+    }
+
     private fun handleFileError(ch: MpvChannel, message: String) {
         val s = st
         if (ch === s.primary || ch === s.secondary) {
+            ErrorLog.log("mpv", message)
             onError(message)
         }
     }
@@ -127,6 +143,7 @@ class MpvPlayer(
                 }
                 ch.load(path, vol)
             } catch (e: Throwable) {
+                ErrorLog.error("mpv", e)
                 onError(e.message ?: e.javaClass.simpleName)
             }
         }
@@ -169,6 +186,26 @@ class MpvPlayer(
         }
     }
 
+    /**
+     * Готовит следующий трек для бесшовного перехода: mpv сам начнёт его сразу после конца текущего.
+     * null — отменить подготовку. При включённом кроссфейде подготовка не нужна.
+     */
+    fun preloadNext(path: String?) {
+        exec.execute {
+            val s = st
+            if (s.crossfading) return@execute
+            if (path == null) s.primary.clearPreload() else s.primary.preloadNext(path)
+        }
+    }
+
+    /** Меняет устройство вывода на лету во всех процессах mpv. "auto" — выбор системы. */
+    fun useAudioDevice(name: String) {
+        audioDevice = name
+        exec.execute {
+            allChannels.forEach { if (!it.isDead) it.useAudioDevice(name) }
+        }
+    }
+
     /** Заранее поднимает второй процесс mpv, чтобы первый кроссфейд не ждал его запуска. */
     fun warmUp() {
         exec.execute {
@@ -192,6 +229,7 @@ class MpvPlayer(
         exec.execute {
             if (gen != playGeneration) return@execute
             try {
+                st.primary.clearPreload()
                 val existing = st.secondary
                 val sec: MpvChannel = if (existing == null || existing.isDead) {
                     existing?.shutdown(waitForExit = false)
@@ -205,6 +243,7 @@ class MpvPlayer(
                 sec.load(nextPath, initVol)
             } catch (e: Throwable) {
                 updateState { State(it.primary, it.secondary, false) }
+                ErrorLog.error("mpv", e)
                 onError(e.message ?: e.javaClass.simpleName)
             }
         }
@@ -316,8 +355,10 @@ private class MpvChannel(
     val id: Int,
     private val socketPath: String,
     private val startVolume: Int,
+    private val audioDevice: String,
     private val onTime: (MpvChannel, Long) -> Unit,
     private val onEof: (MpvChannel) -> Unit,
+    private val onAdvance: (MpvChannel) -> Unit,
     private val onFileError: (MpvChannel, String) -> Unit
 ) {
     @Volatile
@@ -326,6 +367,10 @@ private class MpvChannel(
     var durMs: Long = 0L
     @Volatile
     var paused: Boolean = false
+
+    /** В плейлисте mpv после текущего файла стоит подготовленный следующий. */
+    @Volatile
+    var preloaded: Boolean = false
 
     @Volatile
     private var closed = false
@@ -342,7 +387,7 @@ private class MpvChannel(
         get() = closed || failed || process?.isAlive == false
 
     fun start() {
-        val cmd = listOf(
+        val cmd = ArrayList<String>(listOf(
             "mpv",
             "--no-config",
             "--idle=yes",
@@ -358,8 +403,10 @@ private class MpvChannel(
             "--audio-client-name=Oxygen Player",
             "--volume-max=100",
             "--volume=$startVolume",
+            "--gapless-audio=yes",
             "--input-ipc-server=$socketPath"
-        )
+        ))
+        if (audioDevice.isNotBlank() && audioDevice != "auto") cmd.add("--audio-device=$audioDevice")
         val pb = ProcessBuilder(cmd)
         pb.redirectOutput(ProcessBuilder.Redirect.DISCARD)
         pb.redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -391,6 +438,9 @@ private class MpvChannel(
         }
         if (connected == null) {
             failed = true
+            val p = process
+            val code = if (p != null && !p.isAlive) " (код выхода ${p.exitValue()})" else ""
+            ErrorLog.log("mpv", "Не удалось подключиться к mpv$code. Проверьте, что mpv установлен и поддерживает выбранные параметры.")
             ready.countDown()
             return
         }
@@ -400,6 +450,7 @@ private class MpvChannel(
             writeRaw(commandJson("observe_property", 1, "time-pos"))
             writeRaw(commandJson("observe_property", 2, "duration"))
             writeRaw(commandJson("observe_property", 3, "pause"))
+            writeRaw(commandJson("request_log_messages", "warn"))
         } catch (e: Throwable) {
             failed = true
             ready.countDown()
@@ -428,6 +479,12 @@ private class MpvChannel(
         }
         val msg = parsed as? Map<*, *> ?: return
         when (msg["event"] as? String) {
+            "log-message" -> {
+                val text = (msg["text"] as? String) ?: return
+                val prefix = (msg["prefix"] as? String) ?: "mpv"
+                val level = (msg["level"] as? String) ?: "warn"
+                ErrorLog.log("mpv/$prefix", "$level: $text")
+            }
             "property-change" -> {
                 val data = msg["data"]
                 when (msg["name"] as? String) {
@@ -446,7 +503,16 @@ private class MpvChannel(
             }
             "end-file" -> {
                 when (msg["reason"] as? String) {
-                    "eof" -> onEof(this)
+                    "eof" -> {
+                        if (preloaded) {
+                            // mpv уже сам запускает подготовленный трек, останавливать и перезапускать его не нужно.
+                            preloaded = false
+                            resetState()
+                            onAdvance(this)
+                        } else {
+                            onEof(this)
+                        }
+                    }
                     "error" -> onFileError(this, (msg["file_error"] as? String) ?: "mpv: ошибка воспроизведения файла")
                     // "stop", "quit", "redirect": трек заменён или остановлен нами, конец трека не наступил.
                 }
@@ -462,6 +528,7 @@ private class MpvChannel(
     fun load(path: String, volume: Int) {
         resetState()
         paused = false
+        preloaded = false
         send("set_property", "volume", volume)
         send("set_property", "pause", false)
         send("loadfile", path, "replace")
@@ -482,8 +549,26 @@ private class MpvChannel(
     }
 
     fun stopPlayback() {
+        preloaded = false
         send("stop")
         posMs = -1L
+    }
+
+    /** Добавляет следующий трек в плейлист mpv: после конца текущего он стартует без паузы. */
+    fun preloadNext(path: String) {
+        send("playlist-clear")
+        send("loadfile", path, "append")
+        preloaded = true
+    }
+
+    fun clearPreload() {
+        if (!preloaded) return
+        preloaded = false
+        send("playlist-clear")
+    }
+
+    fun useAudioDevice(name: String) {
+        send("set_property", "audio-device", name)
     }
 
     private fun send(vararg parts: Any) {

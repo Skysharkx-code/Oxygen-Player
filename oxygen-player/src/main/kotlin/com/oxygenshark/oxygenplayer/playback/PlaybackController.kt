@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.oxygenshark.oxygenplayer.data.AppSettings
 import com.oxygenshark.oxygenplayer.data.Database
+import com.oxygenshark.oxygenplayer.data.ErrorLog
 import com.oxygenshark.oxygenplayer.data.Track
 import javax.swing.SwingUtilities
 import kotlin.math.roundToInt
@@ -40,6 +41,13 @@ class PlaybackController {
         private set
     var normalizeVolume by mutableStateOf(AppSettings.getNormalizeVolume())
         private set
+
+    // Устройство вывода звука ("auto" — выбор системы).
+    var audioDevice by mutableStateOf(AppSettings.getAudioDevice())
+        private set
+
+    /** Индекс трека, который уже подготовлен в mpv для бесшовного перехода. */
+    private var preloadedIndex: Int? = null
 
     @Volatile
     var anchorPosMs: Long = 0L
@@ -95,6 +103,7 @@ class PlaybackController {
         crossfadeSec = clamped
         AppSettings.setCrossfadeSec(clamped)
         if (clamped > 0) mpv?.warmUp()
+        schedulePreload()
         if (clamped == 0 && crossfading) {
             mpv?.completeCrossfade()
             crossfading = false
@@ -139,10 +148,37 @@ class PlaybackController {
         if (shuffleEnabled && index in queue.indices) {
             playedHistory.addLast(index)
         }
+        schedulePreload()
     }
 
     fun toggleRepeat() {
         repeatOne = !repeatOne
+        schedulePreload()
+    }
+
+    fun updateAudioDevice(name: String) {
+        audioDevice = name
+        AppSettings.setAudioDevice(name)
+        mpv?.useAudioDevice(name)
+        ErrorLog.log("app", "Устройство вывода звука: $name")
+    }
+
+    /** Подготавливает в mpv следующий трек, чтобы переход на него был без паузы. Кроссфейд заменяет эту подготовку. */
+    private fun schedulePreload() {
+        val player = mpv ?: return
+        val nextIdx = when {
+            crossfadeSec > 0 || index !in queue.indices -> null
+            repeatOne -> index
+            else -> pickNextIndex()
+        }
+        val track = nextIdx?.let { queue.getOrNull(it) }
+        if (nextIdx == null || track == null) {
+            preloadedIndex = null
+            player.preloadNext(null)
+        } else {
+            preloadedIndex = nextIdx
+            player.preloadNext(track.path)
+        }
     }
 
     fun playQueue(tracks: List<Track>, start: Int, playlistName: String? = null) {
@@ -165,13 +201,19 @@ class PlaybackController {
     fun playAt(i: Int) {
         val track = queue.getOrNull(i) ?: return
         val player = ensurePlayer() ?: return
+        beginTrack(i, track)
+        player.play(track.path)
+        schedulePreload()
+    }
+
+    /** Общее состояние начала трека: индекс, история, громкость, счётчики прослушивания, запись в статистику. */
+    private fun beginTrack(i: Int, track: Track) {
         finalizeCurrentSession()
         crossfading = false
         index = i
         if (playedHistory.lastOrNull() != i) playedHistory.addLast(i)
         trackGainMultiplier = AudioBeatAnalyzer.getCached(track.path)?.recommendedGain() ?: 1.0f
-        player.setVolume(effectiveVolume())
-        player.play(track.path)
+        mpv?.setVolume(effectiveVolume())
         durationMs = track.durationMs
         positionMs = 0
         updateAnchor(0L, System.nanoTime())
@@ -180,6 +222,19 @@ class PlaybackController {
         lastFlushedMs = 0L
         lastTickMonoMs = System.currentTimeMillis()
         currentPlayId = runCatching { Database.recordPlay(track.id) }.getOrDefault(-1L)
+    }
+
+    /** mpv сам перешёл к подготовленному треку без паузы: обновляем состояние, но не запускаем трек заново. */
+    private fun onTrackAdvanced() {
+        val i = preloadedIndex
+        val track = i?.let { queue.getOrNull(it) }
+        preloadedIndex = null
+        if (i == null || track == null) {
+            onTrackFinished()
+            return
+        }
+        beginTrack(i, track)
+        schedulePreload()
     }
 
     fun toggle() {
@@ -219,7 +274,8 @@ class PlaybackController {
     }
 
     fun next() {
-        val nextIdx = pickNextIndex()
+        // Если следующий трек уже подготовлен (в том числе случайный при шафле), берём именно его.
+        val nextIdx = (if (repeatOne) null else preloadedIndex) ?: pickNextIndex()
         if (nextIdx != null) playAt(nextIdx) else stop()
     }
 
@@ -259,6 +315,7 @@ class PlaybackController {
     }
 
     fun stop() {
+        preloadedIndex = null
         finalizeCurrentSession()
         crossfading = false
         mpv?.stop()
@@ -391,6 +448,7 @@ class PlaybackController {
                     }
                 }
             } catch (e: Throwable) {
+                ErrorLog.error("player", e)
                 SwingUtilities.invokeLater {
                     onResult(false, com.oxygenshark.oxygenplayer.ui.tr("Ошибка сброса звука: ") + (e.message ?: ""))
                 }
@@ -420,6 +478,8 @@ class PlaybackController {
                         updateAnchor(newTime, System.nanoTime())
                     }
                 },
+                onAdvanced = { SwingUtilities.invokeLater { onTrackAdvanced() } },
+                initialAudioDevice = audioDevice,
                 onError = { message ->
                     SwingUtilities.invokeLater {
                         error = com.oxygenshark.oxygenplayer.ui.tr("Ошибка воспроизведения: ") + message
@@ -432,6 +492,7 @@ class PlaybackController {
                 if (crossfadeSec > 0) it.warmUp()
             }
         } catch (e: Throwable) {
+            ErrorLog.error("player", e)
             error = com.oxygenshark.oxygenplayer.ui.tr("Не удалось запустить mpv: ") + e.message
             null
         }
