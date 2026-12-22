@@ -66,7 +66,7 @@ fun WindowScope.PipMiniPlayer(
     val subtitle = track?.artist?.takeIf { it.isNotBlank() }
         ?: controller.currentPlaylistName?.takeIf { it.isNotBlank() }
         ?: tr("Ожидание трека")
-    val tint = resolveTint(AppSettings.getTintId())
+    val tint = rememberAppTint(AppSettings.getTintId(), track?.coverPath)
     val accent = if (tint.swatch.luminance() < 0.14f) Color(0xFFD8DEE9) else tint.swatch
     val scheme = darkColorScheme(
         primary = Color.White,

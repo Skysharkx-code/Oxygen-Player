@@ -266,7 +266,7 @@ fun App(
         }
     }
 
-    val tint = resolveTint(tintId)
+    val tint = rememberAppTint(tintId, controller.current?.coverPath)
     val scheme = darkColorScheme(
         primary = Color.White,
         onPrimary = Color.Black,
@@ -407,6 +407,7 @@ fun App(
                             onTint = { newId ->
                                 tintId = newId
                                 AppSettings.setTintId(newId)
+                                if (newId != COVER_TINT_ID) AppSettings.setManualTintId(newId)
                             },
                             onWallpaper = { newWallpaper ->
                                 wallpaper = newWallpaper
@@ -640,6 +641,14 @@ private fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(tr("Оттенок"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Switch(
+                    checked = tintId == COVER_TINT_ID,
+                    onCheckedChange = { on -> onTint(if (on) COVER_TINT_ID else AppSettings.getManualTintId()) }
+                )
+                Text(tr("Тема из обложки текущего трека"), color = Color.White.copy(alpha = 0.85f))
+            }
 
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 92.dp),

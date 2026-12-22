@@ -16,6 +16,16 @@ object AppSettings {
         prefs.flush()
     }
 
+    /** Последний выбранный вручную оттенок: к нему возвращаемся, когда выключают тему из обложки. */
+    fun getManualTintId(): String = prefs.get(KEY_TINT_MANUAL, null)
+        ?: getTintId().takeIf { it != "cover" }
+        ?: "mint"
+
+    fun setManualTintId(id: String) {
+        prefs.put(KEY_TINT_MANUAL, id)
+        prefs.flush()
+    }
+
     fun getWallpaper(): String? = prefs.get(KEY_WALLPAPER, null)
 
     fun setWallpaper(value: String) {
@@ -121,6 +131,7 @@ object AppSettings {
     private const val KEY_DYNAMIC_VISUALIZER = "dynamic_visualizer"
     private const val KEY_LANG = "lang"
     private const val KEY_TINT = "tint"
+    private const val KEY_TINT_MANUAL = "tint_manual"
     private const val KEY_WALLPAPER = "wallpaper"
     private const val KEY_CROSSFADE_SEC = "crossfade_sec"
     private const val KEY_NORMALIZE_VOL = "normalize_vol"

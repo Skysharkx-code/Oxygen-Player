@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
  * можно было одной кнопкой скопировать отчёт (версия, система, mpv, последние события).
  */
 object ErrorLog {
-    const val APP_VERSION = "1.3.0"
+    const val APP_VERSION = "2.1.1"
 
     private const val MAX_LINES = 500
     private const val MAX_FILE_BYTES = 512 * 1024L

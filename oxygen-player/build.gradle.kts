@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.oxygenshark"
-version = "1.3.0"
+version = "2.1.1"
 
 
 dependencies {
@@ -41,7 +41,7 @@ compose.desktop {
             // java.sql — база SQLite, java.prefs — настройки (Preferences).
             modules("java.sql", "java.prefs", "java.desktop")
             packageName = "oxygen-player"
-            packageVersion = "1.3.0"
+            packageVersion = "2.1.1"
             description = "Oxygen Player — local desktop music player"
             vendor = "oxygenshark"
 

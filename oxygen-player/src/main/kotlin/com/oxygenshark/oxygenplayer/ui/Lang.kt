@@ -190,6 +190,7 @@ private val EN: Map<String, String> = mapOf(
     "Устанавливаю…" to "Installing…",
     "Установить" to "Install",
     "Позже" to "Later",
+    "Тема из обложки текущего трека" to "Theme from the current track's cover",
     "Устройство вывода" to "Output device",
     "Автоматически" to "Automatic",
     "Поиск устройств…" to "Looking for devices…",

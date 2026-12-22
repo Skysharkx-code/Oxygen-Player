@@ -1,6 +1,11 @@
 # Changelog
 
-## [1.3.0] — 2026-12-20
+## [2.1.1] — 2026-12-22
+
+### Added
+- **Theme from the current track's cover** (`CoverTint.kt`, `App.kt`, `PipMiniPlayer.kt`, `AppSettings.kt`, `Lang.kt`): Settings → Tint → "Theme from the current track's cover". The accent colour is taken from the dominant vivid hue of the cover (12 hue buckets, cached for the last 64 covers, computed off the UI thread) and the whole interface fades to it over 0.8 s whenever the track changes. Tracks without a cover use Mint. The wallpaper-based buttons keep working. Switching the option off returns to the last manually chosen tint. The mini player window follows the same colour.
+
+## [2.1.0] — 2026-12-20
 
 ### Added
 - **Gapless playback** (`MpvPlayer.kt`, `PlaybackController.kt`): the next track is appended to the mpv playlist right after the current one starts (`--gapless-audio=yes`), so the transition has no pause. Works with shuffle (the preloaded track is the one `Next` will play) and with repeat-one. Crossfade, when enabled, replaces gapless. Preload is dropped on seek-independent changes: manual track switch, stop, shuffle/repeat toggle, crossfade change.
